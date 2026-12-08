@@ -215,11 +215,13 @@ const ANIMATION_STYLES = `
     border-radius: 999px;
   }
 
+  /* Smooth scroll-reveal entrance animation */
   .cm-scroll-reveal {
     opacity: 0;
-    transform: translateY(24px) scale(0.98);
-    transition: opacity 0.6s cubic-bezier(0.22, 1, 0.36, 1),
-                transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+    transform: translateY(28px) scale(0.975);
+    transition: opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1),
+                transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+    will-change: opacity, transform;
   }
 
   .cm-scroll-reveal.is-visible {
@@ -285,11 +287,12 @@ export default function App() {
   const [souvenirs, setSouvenirs] = useState<Souvenir[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string>("All");
+  const [expandedCategories, setExpandedCategories] = useState<Record<string, boolean>>({});
+  const [expandedGiftBoxes, setExpandedGiftBoxes] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [dataNotice, setDataNotice] = useState<string>("");
   const [expandedCards, setExpandedCards] = useState<Record<string, boolean>>({});
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const categoryListRef = useRef<HTMLDivElement | null>(null);
 
   // Buyer UI Drawers / Modals (Profile, Notifications, Seller Chat)
   const [showProfileModal, setShowProfileModal] = useState(false);
@@ -369,11 +372,8 @@ export default function App() {
     setShowAuthModal(true);
   }
 
-  function handleSeeAllCategory(cat: string) {
-    setSelectedCategory(cat);
-    setTimeout(() => {
-      categoryListRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-    }, 60);
+  function toggleSeeMoreCategory(cat: string) {
+    setExpandedCategories((prev) => ({ ...prev, [cat]: !prev[cat] }));
   }
 
   function openSellerChat(artisan?: string) {
@@ -414,7 +414,6 @@ export default function App() {
     setChatDraft("");
   }
 
-  // Sales count per souvenir id derived from orders table
   const salesCountMap = useMemo(() => {
     const map: Record<string, number> = {};
     for (const ord of orders) {
@@ -425,7 +424,6 @@ export default function App() {
     return map;
   }, [orders]);
 
-  // Unique verified artisans for buyer chat selector
   const availableArtisans = useMemo(() => {
     const set = new Set<string>();
     for (const s of souvenirs) {
@@ -437,7 +435,6 @@ export default function App() {
     return Array.from(set);
   }, [souvenirs]);
 
-  // Buyer notifications from orders + verified products
   const buyerNotifications = useMemo(() => {
     const list: { id: string; title: string; detail: string; badge: string }[] = [];
     if (session?.user) {
@@ -454,9 +451,9 @@ export default function App() {
     for (const s of souvenirs.filter((x) => x.is_verified).slice(0, 3)) {
       list.push({
         id: `ver-${s.id}`,
-        title: `Admin Verified: ${s.title}`,
+        title: `New Listing: ${s.title}`,
         detail: `${s.category} by ${s.artisan_name} • LKR ${s.price.toLocaleString()}`,
-        badge: "Verified",
+        badge: "Available",
       });
     }
     return list;
@@ -464,13 +461,23 @@ export default function App() {
 
   const unreadCount = buyerNotifications.filter((n) => !readNotificationIds[n.id]).length;
 
-  // Observe every [data-scroll-reveal] feature/section so they reveal smoothly on scroll
+  // Scroll-reveal entrance animation observer
   useEffect(() => {
     const rootEl = containerRef.current;
     if (!rootEl) return;
 
     const targets = Array.from(rootEl.querySelectorAll<HTMLElement>("[data-scroll-reveal]"));
     if (targets.length === 0) return;
+
+    const revealIfInView = (el: HTMLElement) => {
+      const rect = el.getBoundingClientRect();
+      const vh = window.innerHeight || document.documentElement.clientHeight;
+      if (rect.top < vh - 20 && rect.bottom > 0) {
+        el.classList.add("is-visible");
+        return true;
+      }
+      return false;
+    };
 
     if (typeof IntersectionObserver === "undefined") {
       targets.forEach((el) => el.classList.add("is-visible"));
@@ -486,12 +493,29 @@ export default function App() {
           }
         });
       },
-      { threshold: 0.12, rootMargin: "0px 0px -24px 0px" }
+      { threshold: 0.08, rootMargin: "0px 0px -20px 0px" }
     );
 
-    targets.forEach((el) => observer.observe(el));
-    return () => observer.disconnect();
-  }, [session, souvenirs.length, selectedCategory, searchQuery]);
+    targets.forEach((el) => {
+      if (!revealIfInView(el)) {
+        observer.observe(el);
+      }
+    });
+
+    const onScrollCheck = () => {
+      targets.forEach((el) => {
+        if (!el.classList.contains("is-visible") && revealIfInView(el)) {
+          observer.unobserve(el);
+        }
+      });
+    };
+
+    window.addEventListener("scroll", onScrollCheck, { passive: true });
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("scroll", onScrollCheck);
+    };
+  }, [session, souvenirs.length, selectedCategory, searchQuery, expandedCategories, expandedGiftBoxes]);
 
   async function loadSouvenirs() {
     try {
@@ -1108,7 +1132,7 @@ export default function App() {
               }}
             >
               <span className="cm-pulse-dot" />
-              100% Verified Local Artisans • Direct Hotel Delivery
+              Verified Local Artisans • Direct Hotel Delivery
             </span>
 
             <h1
@@ -1176,7 +1200,6 @@ export default function App() {
 
         {/* Main Content Container */}
         <main style={{ maxWidth: "860px", margin: "0 auto", padding: "28px 16px" }}>
-          {/* Off-Platform Liability Warning in Calm Yellow */}
           <div
             data-scroll-reveal=""
             className="cm-scroll-reveal"
@@ -1194,7 +1217,6 @@ export default function App() {
             <strong>Platform Safety Notice:</strong> {OFF_PLATFORM_NOTICE}
           </div>
 
-          {/* 3-Step How It Works (Scroll-Reveal) */}
           <section data-scroll-reveal="" className="cm-scroll-reveal" style={{ marginBottom: "34px" }}>
             <h2 style={{ textAlign: "center", color: "#0f5278", marginBottom: "18px" }}>
               How CeylonMemo Works
@@ -1264,7 +1286,6 @@ export default function App() {
             </div>
           </section>
 
-          {/* Categories Showcase (Scroll-Reveal) */}
           <section data-scroll-reveal="" className="cm-scroll-reveal" style={{ marginBottom: "36px" }}>
             <h3 style={{ color: "#0f5278", marginBottom: "12px" }}>Curated Sri Lankan Categories</h3>
             <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
@@ -1290,7 +1311,6 @@ export default function App() {
             </div>
           </section>
 
-          {/* Listed Verified Products Showcase (Scroll-Reveal + Admin Verified Badge) */}
           {listedTreasures.length > 0 && (
             <section data-scroll-reveal="" className="cm-scroll-reveal" style={{ marginBottom: "40px" }}>
               <div
@@ -1471,7 +1491,6 @@ export default function App() {
             </section>
           )}
 
-          {/* Customer Testimonials & Reviews Section (Scroll-Reveal) */}
           <section data-scroll-reveal="" className="cm-scroll-reveal" style={{ marginBottom: "20px" }}>
             <h2 style={{ textAlign: "center", color: "#0f5278", marginBottom: "6px" }}>
               What Travelers &amp; Customers Say
@@ -1527,16 +1546,13 @@ export default function App() {
                   <div style={{ fontWeight: "bold", fontSize: "13.5px", color: "#0f5278" }}>
                     {t.name}
                   </div>
-                  <div style={{ fontSize: "12px", color: "#0284c7" }}>
-                    {t.country} • Verified Buyer
-                  </div>
+                  <div style={{ fontSize: "12px", color: "#0284c7" }}>{t.country} • Traveler</div>
                 </div>
               ))}
             </div>
           </section>
         </main>
 
-        {/* Footer with CeylonMemo Contact Details & Quick Access (Scroll-Reveal) */}
         <footer
           data-scroll-reveal=""
           className="cm-scroll-reveal"
@@ -2259,11 +2275,6 @@ export default function App() {
     return hay.includes(normalizedQuery);
   });
 
-  const verifiedSouvenirs = searchedVerifiedSouvenirs.filter(
-    (s) => selectedCategory === "All" || s.category === selectedCategory
-  );
-
-  // Sort helper by best-selling (order volume, then stock & price)
   function sortByBestSelling(list: Souvenir[]) {
     return [...list].sort((a, b) => {
       const salesDiff = (salesCountMap[b.id] || 0) - (salesCountMap[a.id] || 0);
@@ -2272,8 +2283,8 @@ export default function App() {
     });
   }
 
-  // Category sections that have products (or when a specific category is selected)
-  const categoriesWithTopSales = CATEGORIES.map((cat) => {
+  // Categories ordered sequentially, each showing 2 top items horizontally + "See More"
+  const categorySections = CATEGORIES.map((cat) => {
     const items = sortByBestSelling(
       searchedVerifiedSouvenirs.filter((s) => s.category === cat)
     );
@@ -2282,12 +2293,176 @@ export default function App() {
     selectedCategory === "All" ? group.items.length > 0 : group.category === selectedCategory
   );
 
+  // Most Popular Gift Boxes at the very end of the Buyer page
+  const popularGiftBoxes = sortByBestSelling(
+    searchedVerifiedSouvenirs.filter(
+      (s) =>
+        s.category === "Curated Gift Boxes" ||
+        s.title.toLowerCase().includes("gift box") ||
+        s.description.toLowerCase().includes("gift box")
+    )
+  );
+
   const myBuyerOrders = orders.filter((ord) => ord.buyer_id === session.user.id);
   const mySellerOrders = orders.filter(
     (ord) =>
       ord.seller_id === session.user.id ||
       (profile.shop_name && ord.artisan_name.toLowerCase() === profile.shop_name.toLowerCase())
   );
+
+  function renderHorizontalProductCard(item: Souvenir) {
+    const soldCount = salesCountMap[item.id] || 0;
+    const isExpanded = !!expandedCards[item.id];
+    const descText = item.description || "";
+    const isLongDesc = descText.length > 105;
+    const visibleDesc = isExpanded || !isLongDesc ? descText : `${descText.slice(0, 105)}...`;
+
+    return (
+      <div
+        key={item.id}
+        className="cm-card"
+        style={{
+          flex: "0 0 265px",
+          width: "265px",
+          backgroundColor: "#f8fcff",
+          border: "1px solid #bae6fd",
+          borderRadius: "12px",
+          padding: "12px",
+          display: "flex",
+          flexDirection: "column",
+          justifyContent: "space-between",
+        }}
+      >
+        <div>
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              gap: "4px",
+              marginBottom: "6px",
+            }}
+          >
+            <span className="cm-verified-badge">
+              <span className="cm-pulse-dot" />
+              Admin Verified
+            </span>
+            {soldCount > 0 && (
+              <span style={{ fontSize: "11px", fontWeight: "bold", color: "#0284c7" }}>
+                {soldCount} sold
+              </span>
+            )}
+          </div>
+
+          {item.image_urls?.[0] && (
+            <img
+              src={item.image_urls[0]}
+              alt={item.title}
+              style={{
+                width: "100%",
+                height: "135px",
+                objectFit: "cover",
+                borderRadius: "8px",
+                marginBottom: "8px",
+                border: "1px solid #e0f2fe",
+              }}
+            />
+          )}
+
+          <div
+            style={{
+              fontWeight: "bold",
+              fontSize: "14px",
+              color: "#0f5278",
+              marginBottom: "4px",
+            }}
+          >
+            {item.title}
+          </div>
+          <div style={{ fontSize: "12px", color: "#475569", marginBottom: "6px" }}>
+            {item.artisan_name}
+            {item.origin_city ? ` • ${item.origin_city}` : ""}
+          </div>
+
+          {descText && (
+            <div style={{ marginBottom: "8px" }}>
+              <p
+                style={{
+                  margin: 0,
+                  fontSize: "12px",
+                  lineHeight: "1.45",
+                  color: "#334155",
+                  whiteSpace: "pre-line",
+                }}
+              >
+                {visibleDesc}
+              </p>
+              {isLongDesc && (
+                <button
+                  type="button"
+                  onClick={() => toggleCardExpand(item.id)}
+                  style={{
+                    background: "none",
+                    border: "none",
+                    padding: "2px 0 0",
+                    color: "#0284c7",
+                    fontWeight: "bold",
+                    fontSize: "11.5px",
+                    cursor: "pointer",
+                  }}
+                >
+                  {isExpanded ? "Show Less" : "Read More"}
+                </button>
+              )}
+            </div>
+          )}
+
+          <div style={{ fontWeight: "bold", fontSize: "14px", color: "#0c3b57" }}>
+            LKR {item.price.toLocaleString()}
+          </div>
+        </div>
+
+        <div style={{ display: "flex", gap: "6px", marginTop: "10px" }}>
+          {item.hotel_delivery && (
+            <button
+              type="button"
+              className="cm-btn"
+              onClick={() => openOrderForm(item)}
+              style={{
+                flex: 1,
+                padding: "7px 8px",
+                borderRadius: "8px",
+                border: "none",
+                backgroundColor: "#0f5278",
+                color: "#ffffff",
+                fontWeight: "bold",
+                fontSize: "12px",
+                cursor: "pointer",
+              }}
+            >
+              Order
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => openSellerChat(item.artisan_name)}
+            style={{
+              padding: "7px 9px",
+              borderRadius: "8px",
+              border: "1px solid #7dd3fc",
+              backgroundColor: "#e0f2fe",
+              color: "#0f5278",
+              fontWeight: "bold",
+              fontSize: "12px",
+              cursor: "pointer",
+            }}
+          >
+            Chat
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -2342,6 +2517,8 @@ export default function App() {
 
         {/* Off-Platform Notice */}
         <div
+          data-scroll-reveal=""
+          className="cm-scroll-reveal"
           style={{
             backgroundColor: "#fef9c3",
             border: "1px solid #fde047",
@@ -2368,7 +2545,7 @@ export default function App() {
                 border: "1px solid #bae6fd",
                 borderRadius: "14px",
                 padding: "14px",
-                marginBottom: "20px",
+                marginBottom: "22px",
                 boxShadow: "0 4px 14px rgba(15, 82, 120, 0.06)",
               }}
             >
@@ -2409,7 +2586,7 @@ export default function App() {
                   )}
                 </div>
 
-                {/* Action Controls: User Profile, Notifications, Chat with Sellers */}
+                {/* Profile, Notifications, Seller Chat */}
                 <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
                   <button
                     type="button"
@@ -2765,30 +2942,31 @@ export default function App() {
               </div>
             )}
 
-            {/* 6. TOP SELLING PER CATEGORY (Side-Scroll Horizontal Strip + See All) */}
-            {categoriesWithTopSales.length > 0 && (
-              <div style={{ marginBottom: "30px" }}>
-                <div
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    flexWrap: "wrap",
-                    gap: "8px",
-                    marginBottom: "12px",
-                  }}
-                >
-                  <h3 style={{ margin: 0, color: "#0f5278" }}>
-                    Top Selling by Category (Side Scroll)
-                  </h3>
-                  <span style={{ fontSize: "12px", color: "#0284c7", fontWeight: "bold" }}>
-                    ← Scroll horizontally to browse →
-                  </span>
-                </div>
+            {/* SEQUENTIAL CATEGORIES: Each starts with 2 best-selling items side-by-side + "See More" */}
+            {categorySections.length === 0 ? (
+              <div
+                data-scroll-reveal=""
+                className="cm-scroll-reveal"
+                style={{
+                  backgroundColor: "#ffffff",
+                  border: "1px solid #bae6fd",
+                  borderRadius: "12px",
+                  padding: "20px",
+                  textAlign: "center",
+                  marginBottom: "24px",
+                }}
+              >
+                No verified products match your search or category selection yet.
+              </div>
+            ) : (
+              <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
+                {categorySections.map((group) => {
+                  const isExpanded = !!expandedCategories[group.category];
+                  const shownItems = isExpanded ? group.items : group.items.slice(0, 2);
+                  const hasMoreItems = group.items.length > 2;
 
-                <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
-                  {categoriesWithTopSales.map((group) => (
-                    <div
+                  return (
+                    <section
                       key={group.category}
                       data-scroll-reveal=""
                       className="cm-scroll-reveal"
@@ -2806,452 +2984,115 @@ export default function App() {
                           alignItems: "center",
                           marginBottom: "12px",
                           gap: "8px",
+                          flexWrap: "wrap",
                         }}
                       >
                         <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
                           <h4 style={{ margin: 0, color: "#0f5278", fontSize: "16px" }}>
                             {group.category}
                           </h4>
-                          <span className="cm-bestseller-badge">Top Selling</span>
+                          <span className="cm-bestseller-badge">Best Selling</span>
                         </div>
 
-                        <button
-                          type="button"
-                          className="cm-btn"
-                          onClick={() => handleSeeAllCategory(group.category)}
-                          style={{
-                            padding: "6px 12px",
-                            borderRadius: "8px",
-                            border: "1px solid #7dd3fc",
-                            backgroundColor: "#e0f2fe",
-                            color: "#0f5278",
-                            fontWeight: "bold",
-                            fontSize: "12px",
-                            cursor: "pointer",
-                            flexShrink: 0,
-                          }}
-                        >
-                          See All ({group.items.length})
-                        </button>
+                        {hasMoreItems && (
+                          <button
+                            type="button"
+                            className="cm-btn"
+                            onClick={() => toggleSeeMoreCategory(group.category)}
+                            style={{
+                              padding: "6px 13px",
+                              borderRadius: "8px",
+                              border: "1px solid #7dd3fc",
+                              backgroundColor: "#e0f2fe",
+                              color: "#0f5278",
+                              fontWeight: "bold",
+                              fontSize: "12px",
+                              cursor: "pointer",
+                            }}
+                          >
+                            {isExpanded ? "Show Less" : `See More (${group.items.length - 2} more)`}
+                          </button>
+                        )}
                       </div>
 
-                      {/* Side-scrolling row (never stacked vertically) */}
                       <div className="cm-hscroll">
-                        {group.items.map((item) => {
-                          const soldCount = salesCountMap[item.id] || 0;
-                          return (
-                            <div
-                              key={item.id}
-                              className="cm-card"
-                              style={{
-                                flex: "0 0 250px",
-                                width: "250px",
-                                backgroundColor: "#f8fcff",
-                                border: "1px solid #bae6fd",
-                                borderRadius: "12px",
-                                padding: "12px",
-                                display: "flex",
-                                flexDirection: "column",
-                                justifyContent: "space-between",
-                              }}
-                            >
-                              <div>
-                                <div
-                                  style={{
-                                    display: "flex",
-                                    justifyContent: "space-between",
-                                    alignItems: "center",
-                                    gap: "4px",
-                                    marginBottom: "6px",
-                                  }}
-                                >
-                                  <span className="cm-verified-badge">
-                                    <span className="cm-pulse-dot" />
-                                    Admin Verified
-                                  </span>
-                                  {soldCount > 0 && (
-                                    <span style={{ fontSize: "11px", fontWeight: "bold", color: "#0284c7" }}>
-                                      {soldCount} sold
-                                    </span>
-                                  )}
-                                </div>
-
-                                {item.image_urls?.[0] && (
-                                  <img
-                                    src={item.image_urls[0]}
-                                    alt={item.title}
-                                    style={{
-                                      width: "100%",
-                                      height: "130px",
-                                      objectFit: "cover",
-                                      borderRadius: "8px",
-                                      marginBottom: "8px",
-                                      border: "1px solid #e0f2fe",
-                                    }}
-                                  />
-                                )}
-
-                                <div
-                                  style={{
-                                    fontWeight: "bold",
-                                    fontSize: "14px",
-                                    color: "#0f5278",
-                                    marginBottom: "4px",
-                                  }}
-                                >
-                                  {item.title}
-                                </div>
-                                <div style={{ fontSize: "12px", color: "#475569", marginBottom: "6px" }}>
-                                  {item.artisan_name}
-                                  {item.origin_city ? ` • ${item.origin_city}` : ""}
-                                </div>
-                                <div style={{ fontWeight: "bold", fontSize: "14px", color: "#0c3b57" }}>
-                                  LKR {item.price.toLocaleString()}
-                                </div>
-                              </div>
-
-                              <div style={{ display: "flex", gap: "6px", marginTop: "10px" }}>
-                                {item.hotel_delivery && (
-                                  <button
-                                    type="button"
-                                    className="cm-btn"
-                                    onClick={() => openOrderForm(item)}
-                                    style={{
-                                      flex: 1,
-                                      padding: "7px 8px",
-                                      borderRadius: "8px",
-                                      border: "none",
-                                      backgroundColor: "#0f5278",
-                                      color: "#ffffff",
-                                      fontWeight: "bold",
-                                      fontSize: "12px",
-                                      cursor: "pointer",
-                                    }}
-                                  >
-                                    Order
-                                  </button>
-                                )}
-                                <button
-                                  type="button"
-                                  onClick={() => openSellerChat(item.artisan_name)}
-                                  style={{
-                                    padding: "7px 9px",
-                                    borderRadius: "8px",
-                                    border: "1px solid #7dd3fc",
-                                    backgroundColor: "#e0f2fe",
-                                    color: "#0f5278",
-                                    fontWeight: "bold",
-                                    fontSize: "12px",
-                                    cursor: "pointer",
-                                  }}
-                                >
-                                  Chat
-                                </button>
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* 7. BEST SELLING PRODUCTS LIST PER CATEGORY */}
-            <div ref={categoryListRef} style={{ marginTop: "16px" }}>
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  flexWrap: "wrap",
-                  gap: "8px",
-                  marginBottom: "14px",
-                }}
-              >
-                <h3 style={{ margin: 0, color: "#0f5278" }}>
-                  {selectedCategory === "All"
-                    ? "Best Selling Products by Category"
-                    : `Best Selling in ${selectedCategory}`}
-                </h3>
-                {selectedCategory !== "All" && (
-                  <button
-                    type="button"
-                    onClick={() => setSelectedCategory("All")}
-                    style={{
-                      background: "none",
-                      border: "none",
-                      color: "#0284c7",
-                      textDecoration: "underline",
-                      fontSize: "13px",
-                      fontWeight: "bold",
-                      cursor: "pointer",
-                    }}
-                  >
-                    Show All Categories
-                  </button>
-                )}
-              </div>
-
-              {verifiedSouvenirs.length === 0 ? (
-                <div
-                  style={{
-                    backgroundColor: "#ffffff",
-                    border: "1px solid #bae6fd",
-                    borderRadius: "12px",
-                    padding: "20px",
-                    textAlign: "center",
-                  }}
-                >
-                  No verified products match your search or category selection yet.
-                </div>
-              ) : (
-                (selectedCategory === "All"
-                  ? categoriesWithTopSales
-                  : [
-                      {
-                        category: selectedCategory,
-                        items: sortByBestSelling(verifiedSouvenirs),
-                      },
-                    ]
-                ).map((section) => {
-                  const bestList = sortByBestSelling(section.items);
-                  return (
-                    <section
-                      key={`best-${section.category}`}
-                      data-scroll-reveal=""
-                      className="cm-scroll-reveal"
-                      style={{ marginBottom: "26px" }}
-                    >
-                      <div
-                        style={{
-                          display: "flex",
-                          justifyContent: "space-between",
-                          alignItems: "center",
-                          marginBottom: "10px",
-                          paddingBottom: "6px",
-                          borderBottom: "2px solid #bae6fd",
-                        }}
-                      >
-                        <h4 style={{ margin: 0, color: "#0f5278" }}>
-                          {section.category} — Best Sellers
-                        </h4>
-                        <span style={{ fontSize: "12px", color: "#0284c7", fontWeight: "bold" }}>
-                          {bestList.length} {bestList.length === 1 ? "Product" : "Products"}
-                        </span>
-                      </div>
-
-                      <div
-                        style={{
-                          display: "grid",
-                          gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))",
-                          gap: "14px",
-                        }}
-                      >
-                        {bestList.map((item, idx) => {
-                          const isExpanded = !!expandedCards[item.id];
-                          const descText = item.description || "";
-                          const isLongDesc = descText.length > 140;
-                          const visibleDesc =
-                            isExpanded || !isLongDesc ? descText : `${descText.slice(0, 140)}...`;
-                          const soldCount = salesCountMap[item.id] || 0;
-
-                          return (
-                            <div
-                              key={item.id}
-                              data-scroll-reveal=""
-                              className="cm-card cm-scroll-reveal"
-                              style={{
-                                backgroundColor: "#ffffff",
-                                border: "1px solid #bae6fd",
-                                borderRadius: "12px",
-                                padding: "14px",
-                                display: "flex",
-                                flexDirection: "column",
-                                justifyContent: "space-between",
-                                transitionDelay: `${idx * 80}ms`,
-                              }}
-                            >
-                              <div>
-                                <div
-                                  style={{
-                                    display: "flex",
-                                    justifyContent: "space-between",
-                                    alignItems: "center",
-                                    gap: "6px",
-                                    flexWrap: "wrap",
-                                    marginBottom: "6px",
-                                  }}
-                                >
-                                  <span className="cm-bestseller-badge">
-                                    #{idx + 1} Best Seller{soldCount > 0 ? ` (${soldCount} sold)` : ""}
-                                  </span>
-                                  <span className="cm-verified-badge">
-                                    <span className="cm-pulse-dot" />
-                                    Admin Verified
-                                  </span>
-                                </div>
-
-                                <div style={{ fontSize: "12px", color: "#0284c7", fontWeight: "bold" }}>
-                                  {item.category}
-                                  {item.origin_city ? ` • Crafted in ${item.origin_city}` : ""}
-                                </div>
-                                <h4 style={{ margin: "4px 0 8px", color: "#0f5278" }}>{item.title}</h4>
-
-                                {item.image_urls && item.image_urls.length > 0 && (
-                                  <div
-                                    style={{
-                                      display: "flex",
-                                      gap: "8px",
-                                      overflowX: "auto",
-                                      margin: "8px 0 10px",
-                                    }}
-                                  >
-                                    {item.image_urls.map((img, i) => (
-                                      <img
-                                        key={i}
-                                        src={img}
-                                        alt={item.title}
-                                        style={{
-                                          width: "150px",
-                                          height: "150px",
-                                          objectFit: "cover",
-                                          borderRadius: "8px",
-                                          border: "1px solid #e0f2fe",
-                                          flexShrink: 0,
-                                        }}
-                                      />
-                                    ))}
-                                  </div>
-                                )}
-
-                                {item.video_url && (
-                                  <div style={{ margin: "8px 0 10px" }}>
-                                    <video
-                                      src={item.video_url}
-                                      controls
-                                      style={{
-                                        width: "100%",
-                                        maxHeight: "220px",
-                                        borderRadius: "8px",
-                                      }}
-                                    />
-                                  </div>
-                                )}
-
-                                {descText && (
-                                  <div style={{ marginBottom: "10px" }}>
-                                    <p
-                                      style={{
-                                        margin: 0,
-                                        fontSize: "13px",
-                                        lineHeight: "1.5",
-                                        color: "#334155",
-                                        whiteSpace: "pre-line",
-                                        wordBreak: "break-word",
-                                      }}
-                                    >
-                                      {visibleDesc}
-                                    </p>
-                                    {isLongDesc && (
-                                      <button
-                                        type="button"
-                                        onClick={() => toggleCardExpand(item.id)}
-                                        style={{
-                                          background: "none",
-                                          border: "none",
-                                          padding: "2px 0 0",
-                                          color: "#0284c7",
-                                          fontWeight: "bold",
-                                          fontSize: "12px",
-                                          cursor: "pointer",
-                                        }}
-                                      >
-                                        {isExpanded ? "Show Less" : "Read Full Details"}
-                                      </button>
-                                    )}
-                                  </div>
-                                )}
-
-                                <div
-                                  style={{
-                                    backgroundColor: "#f0f9ff",
-                                    borderRadius: "8px",
-                                    padding: "8px 10px",
-                                    fontSize: "12.5px",
-                                    marginBottom: "10px",
-                                    lineHeight: "1.5",
-                                  }}
-                                >
-                                  <div>
-                                    <strong>Price:</strong> LKR {item.price.toLocaleString()} &nbsp;|&nbsp;
-                                    <strong>Stock:</strong> {item.stock_qty}
-                                  </div>
-                                  <div>
-                                    <strong>Artisan:</strong> {item.artisan_name} •{" "}
-                                    {item.hotel_delivery ? "Hotel Delivery" : "Pickup Only"}
-                                  </div>
-                                </div>
-                              </div>
-
-                              <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-                                {item.hotel_delivery && (
-                                  <button
-                                    type="button"
-                                    className="cm-btn"
-                                    onClick={() => openOrderForm(item)}
-                                    style={{
-                                      flex: 1,
-                                      padding: "9px 12px",
-                                      borderRadius: "8px",
-                                      border: "none",
-                                      backgroundColor: "#0f5278",
-                                      color: "#ffffff",
-                                      fontWeight: "bold",
-                                      fontSize: "13px",
-                                      cursor: "pointer",
-                                    }}
-                                  >
-                                    Order for Hotel Delivery
-                                  </button>
-                                )}
-                                <button
-                                  type="button"
-                                  className="cm-btn"
-                                  onClick={() => openSellerChat(item.artisan_name)}
-                                  style={{
-                                    padding: "9px 12px",
-                                    borderRadius: "8px",
-                                    border: "1px solid #7dd3fc",
-                                    backgroundColor: "#e0f2fe",
-                                    color: "#0f5278",
-                                    fontWeight: "bold",
-                                    fontSize: "13px",
-                                    cursor: "pointer",
-                                  }}
-                                >
-                                  Chat Seller
-                                </button>
-                              </div>
-                            </div>
-                          );
-                        })}
+                        {shownItems.map((item) => renderHorizontalProductCard(item))}
                       </div>
                     </section>
                   );
-                })
-              )}
-            </div>
+                })}
+              </div>
+            )}
+
+            {/* AT THE END: MOST POPULAR GIFT BOXES (Horizontal Scroll + See More) */}
+            {popularGiftBoxes.length > 0 && (
+              <section
+                data-scroll-reveal=""
+                className="cm-scroll-reveal"
+                style={{
+                  marginTop: "28px",
+                  backgroundColor: "#ffffff",
+                  border: "2px solid #fde047",
+                  borderRadius: "16px",
+                  padding: "16px",
+                  boxShadow: "0 8px 22px rgba(15, 82, 120, 0.08)",
+                }}
+              >
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    gap: "8px",
+                    flexWrap: "wrap",
+                    marginBottom: "12px",
+                  }}
+                >
+                  <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                    <h3 style={{ margin: 0, color: "#0f5278" }}>Most Popular Gift Boxes</h3>
+                    <span className="cm-bestseller-badge">Most Popular</span>
+                  </div>
+
+                  {popularGiftBoxes.length > 2 && (
+                    <button
+                      type="button"
+                      className="cm-btn"
+                      onClick={() => setExpandedGiftBoxes((prev) => !prev)}
+                      style={{
+                        padding: "6px 13px",
+                        borderRadius: "8px",
+                        border: "1px solid #facc15",
+                        backgroundColor: "#fef08a",
+                        color: "#713f12",
+                        fontWeight: "bold",
+                        fontSize: "12px",
+                        cursor: "pointer",
+                      }}
+                    >
+                      {expandedGiftBoxes
+                        ? "Show Less"
+                        : `See More (${popularGiftBoxes.length - 2} more)`}
+                    </button>
+                  )}
+                </div>
+
+                <div className="cm-hscroll">
+                  {(expandedGiftBoxes ? popularGiftBoxes : popularGiftBoxes.slice(0, 2)).map(
+                    (giftItem) => renderHorizontalProductCard(giftItem)
+                  )}
+                </div>
+              </section>
+            )}
 
             {/* Buyer's Hotel Delivery Orders */}
             {myBuyerOrders.length > 0 && (
-              <div style={{ marginTop: "28px" }}>
+              <div data-scroll-reveal="" className="cm-scroll-reveal" style={{ marginTop: "28px" }}>
                 <hr style={{ marginBottom: "18px", borderColor: "#bae6fd" }} />
                 <h3 style={{ color: "#0f5278" }}>My Hotel Delivery Orders</h3>
                 {myBuyerOrders.map((ord) => (
                   <div
                     key={ord.id}
+                    className="cm-card"
                     style={{
                       backgroundColor: "#ffffff",
                       border: "1px solid #bae6fd",
