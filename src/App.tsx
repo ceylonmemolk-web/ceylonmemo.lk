@@ -53,7 +53,6 @@ export default function App() {
   const [souvenirs, setSouvenirs] = useState<Souvenir[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string>("All");
-  const [sellerFilterName, setSellerFilterName] = useState<string>("");
 
   // Admin Auth States
   const [adminSession, setAdminSession] = useState<Session | null>(null);
@@ -345,12 +344,6 @@ export default function App() {
     (s) => s.is_verified && (selectedCategory === "All" || s.category === selectedCategory)
   );
 
-  const sellerOrders = orders.filter((ord) =>
-    sellerFilterName.trim() === ""
-      ? true
-      : ord.artisan_name.toLowerCase().includes(sellerFilterName.trim().toLowerCase())
-  );
-
   return (
     <div style={{ fontFamily: "sans-serif", padding: "16px", maxWidth: "860px", margin: "0 auto" }}>
       <h2 style={{ marginBottom: "4px" }}>CeylonMemo</h2>
@@ -625,4 +618,157 @@ export default function App() {
           </form>
           {statusMsg && <p style={{ marginTop: "10px" }}>{statusMsg}</p>}
 
-          <hr style={{
+          <hr style={{ margin: "24px 0" }} />
+
+          <h3>Hotel Delivery Orders</h3>
+          {orders.length === 0 ? (
+            <p>No hotel delivery orders placed yet.</p>
+          ) : (
+            orders.map((ord) => (
+              <div
+                key={ord.id}
+                style={{ border: "1px solid #ccc", padding: "12px", borderRadius: "8px", marginBottom: "10px" }}
+              >
+                <strong>{ord.item_title}</strong> × {ord.quantity} —{" "}
+                <strong>LKR {ord.total_price.toLocaleString()}</strong>
+                <div>
+                  Hotel: <strong>{ord.hotel_name}</strong>{" "}
+                  {ord.room_number ? `(Room ${ord.room_number})` : ""}
+                </div>
+                <div>
+                  Tourist: {ord.tourist_name} ({ord.tourist_contact}) | Artisan: {ord.artisan_name}
+                </div>
+                {ord.delivery_notes && <div>Note: {ord.delivery_notes}</div>}
+                <div style={{ marginTop: "6px" }}>
+                  Status: <strong>{ord.status}</strong>
+                </div>
+                <div style={{ display: "flex", gap: "8px", marginTop: "8px", flexWrap: "wrap" }}>
+                  <button onClick={() => handleUpdateOrderStatus(ord.id, "Confirmed")}>Confirm</button>
+                  <button onClick={() => handleUpdateOrderStatus(ord.id, "Out for Hotel Delivery")}>
+                    Out for Delivery
+                  </button>
+                  <button onClick={() => handleUpdateOrderStatus(ord.id, "Delivered")}>Delivered</button>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      )}
+
+      {role === "admin" && (
+        <div>
+          {!adminSession ? (
+            <div
+              style={{
+                border: "1px solid #ccc",
+                borderRadius: "10px",
+                padding: "16px",
+                maxWidth: "400px",
+              }}
+            >
+              <h3 style={{ marginTop: 0 }}>Admin Login</h3>
+              <p style={{ fontSize: "13px", color: "#555" }}>
+                Sign in with your Supabase Admin credentials to verify sellers/products and manage orders.
+              </p>
+              <form onSubmit={handleAdminLogin} style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                <input
+                  type="email"
+                  placeholder="Admin Email"
+                  value={adminEmail}
+                  onChange={(e) => setAdminEmail(e.target.value)}
+                />
+                <input
+                  type="password"
+                  placeholder="Admin Password"
+                  value={adminPassword}
+                  onChange={(e) => setAdminPassword(e.target.value)}
+                />
+                <button type="submit" disabled={loggingIn}>
+                  {loggingIn ? "Signing in..." : "Sign In as Admin"}
+                </button>
+              </form>
+              {authMsg && <p style={{ marginTop: "10px", color: "#b91c1c" }}>{authMsg}</p>}
+            </div>
+          ) : (
+            <div>
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  flexWrap: "wrap",
+                  gap: "8px",
+                  marginBottom: "16px",
+                }}
+              >
+                <span style={{ fontSize: "13px", color: "#0f766e" }}>
+                  Signed in as <strong>{adminSession.user.email}</strong>
+                </span>
+                <button onClick={handleAdminLogout}>Sign Out</button>
+              </div>
+
+              <h3>Admin Product &amp; Seller Verification</h3>
+              {souvenirs.length === 0 ? (
+                <p>No products submitted yet.</p>
+              ) : (
+                souvenirs.map((item) => (
+                  <div
+                    key={item.id}
+                    style={{ border: "1px solid #ccc", padding: "12px", borderRadius: "8px", marginBottom: "10px" }}
+                  >
+                    <strong>{item.title}</strong> [{item.category}] — {item.artisan_name} (LKR {item.price})
+                    {item.origin_city && (
+                      <div>
+                        Origin: {item.origin_city} | Stock: {item.stock_qty}
+                      </div>
+                    )}
+                    {item.description && <p style={{ fontSize: "13px" }}>{item.description}</p>}
+                    {item.image_urls?.length > 0 && (
+                      <div style={{ display: "flex", gap: "6px", margin: "6px 0" }}>
+                        {item.image_urls.map((url, i) => (
+                          <img key={i} src={url} alt="" style={{ width: "60px", height: "60px", objectFit: "cover" }} />
+                        ))}
+                      </div>
+                    )}
+                    <div>Status: {item.is_verified ? "Verified" : "Pending"}</div>
+                    <button style={{ marginTop: "8px" }} onClick={() => handleToggleVerify(item)}>
+                      {item.is_verified ? "Unverify" : "Verify"}
+                    </button>
+                  </div>
+                ))
+              )}
+
+              <hr style={{ margin: "24px 0" }} />
+
+              <h3>Hotel Delivery Orders</h3>
+              {orders.length === 0 ? (
+                <p>No hotel delivery orders placed yet.</p>
+              ) : (
+                orders.map((ord) => (
+                  <div
+                    key={ord.id}
+                    style={{ border: "1px solid #ccc", padding: "12px", borderRadius: "8px", marginBottom: "10px" }}
+                  >
+                    <strong>{ord.item_title}</strong> × {ord.quantity} —{" "}
+                    <strong>LKR {ord.total_price.toLocaleString()}</strong>
+                    <div>
+                      Hotel: <strong>{ord.hotel_name}</strong>{" "}
+                      {ord.room_number ? `(Room ${ord.room_number})` : ""}
+                    </div>
+                    <div>
+                      Tourist: {ord.tourist_name} ({ord.tourist_contact}) | Artisan: {ord.artisan_name}
+                    </div>
+                    {ord.delivery_notes && <div>Note: {ord.delivery_notes}</div>}
+                    <div style={{ marginTop: "6px" }}>
+                      Status: <strong>{ord.status}</strong>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
