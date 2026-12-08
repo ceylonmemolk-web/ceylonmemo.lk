@@ -19,6 +19,13 @@ const CATEGORIES = [
 const OFF_PLATFORM_NOTICE =
   "Important Notice: CeylonMemo does not take any responsibility or liability for transactions, payments, or deliveries conducted outside the CeylonMemo platform.";
 
+const BANK_ACCOUNT_DETAILS = {
+  bankName: "Commercial Bank of Ceylon PLC",
+  accountName: "CeylonMemo Marketplace (Pvt) Ltd",
+  accountNumber: "8001234567",
+  branch: "Colombo Fort Branch",
+};
+
 const CONTACT_INFO = {
   email: "support@ceylonmemo.lk",
   phone: "+94 77 000 0000",
@@ -52,57 +59,25 @@ const TESTIMONIALS = [
 
 const ANIMATION_STYLES = `
   @keyframes cmFadeUp {
-    0% {
-      opacity: 0;
-      transform: translateY(18px);
-    }
-    100% {
-      opacity: 1;
-      transform: translateY(0);
-    }
+    0% { opacity: 0; transform: translateY(18px); }
+    100% { opacity: 1; transform: translateY(0); }
   }
-
   @keyframes cmFloat {
-    0%, 100% {
-      transform: translateY(0px);
-    }
-    50% {
-      transform: translateY(-5px);
-    }
+    0%, 100% { transform: translateY(0px); }
+    50% { transform: translateY(-5px); }
   }
-
   @keyframes cmPulseDot {
-    0%, 100% {
-      transform: scale(1);
-      opacity: 1;
-    }
-    50% {
-      transform: scale(1.45);
-      opacity: 0.55;
-    }
+    0%, 100% { transform: scale(1); opacity: 1; }
+    50% { transform: scale(1.45); opacity: 0.55; }
   }
-
   @keyframes cmModalPop {
-    0% {
-      opacity: 0;
-      transform: scale(0.94) translateY(10px);
-    }
-    100% {
-      opacity: 1;
-      transform: scale(1) translateY(0);
-    }
+    0% { opacity: 0; transform: scale(0.94) translateY(10px); }
+    100% { opacity: 1; transform: scale(1) translateY(0); }
   }
-
   @keyframes cmShimmer {
-    0% {
-      background-position: 0% 50%;
-    }
-    50% {
-      background-position: 100% 50%;
-    }
-    100% {
-      background-position: 0% 50%;
-    }
+    0% { background-position: 0% 50%; }
+    50% { background-position: 100% 50%; }
+    100% { background-position: 0% 50%; }
   }
 
   .cm-hero-bg {
@@ -110,19 +85,10 @@ const ANIMATION_STYLES = `
     background-size: 200% 200%;
     animation: cmShimmer 12s ease infinite;
   }
-
-  .cm-fade-up {
-    animation: cmFadeUp 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
-  }
-
+  .cm-fade-up { animation: cmFadeUp 0.6s cubic-bezier(0.22, 1, 0.36, 1) both; }
   .cm-delay-1 { animation-delay: 0.08s; }
   .cm-delay-2 { animation-delay: 0.16s; }
-  .cm-delay-3 { animation-delay: 0.24s; }
-
-  .cm-float {
-    animation: cmFloat 3.4s ease-in-out infinite;
-  }
-
+  .cm-float { animation: cmFloat 3.4s ease-in-out infinite; }
   .cm-pulse-dot {
     display: inline-block;
     width: 7px;
@@ -132,7 +98,6 @@ const ANIMATION_STYLES = `
     margin-right: 5px;
     animation: cmPulseDot 1.8s ease-in-out infinite;
   }
-
   .cm-verified-badge {
     display: inline-flex;
     align-items: center;
@@ -144,7 +109,6 @@ const ANIMATION_STYLES = `
     padding: 2px 7px;
     border-radius: 999px;
   }
-
   .cm-pending-badge {
     display: inline-flex;
     align-items: center;
@@ -156,7 +120,6 @@ const ANIMATION_STYLES = `
     padding: 2px 7px;
     border-radius: 999px;
   }
-
   .cm-bestseller-badge {
     display: inline-flex;
     align-items: center;
@@ -168,48 +131,32 @@ const ANIMATION_STYLES = `
     padding: 2px 8px;
     border-radius: 999px;
   }
-
   .cm-card {
     transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
   }
-
   .cm-card:hover {
     transform: translateY(-3px);
     box-shadow: 0 10px 20px rgba(15, 82, 120, 0.12);
   }
-
   .cm-pill {
     transition: transform 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease;
   }
-
-  .cm-pill:hover {
-    transform: translateY(-1px) scale(1.02);
-  }
-
+  .cm-pill:hover { transform: translateY(-1px) scale(1.02); }
   .cm-btn {
     transition: transform 0.18s ease, box-shadow 0.18s ease, filter 0.18s ease;
   }
-
   .cm-btn:hover {
     transform: translateY(-2px);
     box-shadow: 0 6px 14px rgba(0, 0, 0, 0.15);
     filter: brightness(1.04);
   }
-
-  .cm-btn:active {
-    transform: scale(0.98);
-  }
-
-  .cm-modal-pop {
-    animation: cmModalPop 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
-  }
-
+  .cm-btn:active { transform: scale(0.98); }
+  .cm-modal-pop { animation: cmModalPop 0.28s cubic-bezier(0.22, 1, 0.36, 1) both; }
   .cm-compact-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
     gap: 11px;
   }
-
   .cm-scroll-reveal {
     opacity: 0;
     transform: translateY(24px) scale(0.98);
@@ -217,7 +164,6 @@ const ANIMATION_STYLES = `
                 transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
     will-change: opacity, transform;
   }
-
   .cm-scroll-reveal.is-visible {
     opacity: 1;
     transform: translateY(0) scale(1);
@@ -244,7 +190,7 @@ interface SubscriptionPlan {
   name: string;
   monthlyPrice: number;
   annualDiscountPercent: number;
-  maxItems: number | null; // null = Unlimited
+  maxItems: number | null;
   commissionPercent: number;
   approvalSla: string;
   specialBenefits: string[];
@@ -262,11 +208,11 @@ const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
     approvalSla: "Approval within 3 working days",
     specialBenefits: [
       "Up to 3 active souvenir listings",
-      "Lowest 5% platform commission",
+      "Lowest 05% platform commission",
       "Standard hotel delivery access",
     ],
     theme: {
-      pageBg: "#f8fafc", // Cool Silver
+      pageBg: "#f8fafc",
       primary: "#64748b",
       primaryDark: "#334155",
       accentSoft: "#e2e8f0",
@@ -292,7 +238,7 @@ const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
       "Faster 2-working-day verification queue",
     ],
     theme: {
-      pageBg: "#fefce8", // Rich Gold
+      pageBg: "#fefce8",
       primary: "#ca8a04",
       primaryDark: "#854d0e",
       accentSoft: "#fef08a",
@@ -320,7 +266,7 @@ const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
       "Platinum Verified Artisan Badge",
     ],
     theme: {
-      pageBg: "#ecfeff", // Platinum Ice Teal
+      pageBg: "#ecfeff",
       primary: "#0891b2",
       primaryDark: "#155e75",
       accentSoft: "#cffafe",
@@ -349,7 +295,7 @@ const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
       "Diamond Crown Badge & Dedicated WhatsApp Support",
     ],
     theme: {
-      pageBg: "#eef2ff", // Diamond Royal Sapphire
+      pageBg: "#eef2ff",
       primary: "#4f46e5",
       primaryDark: "#312e81",
       accentSoft: "#e0e7ff",
@@ -363,6 +309,23 @@ const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
   },
 ];
 
+interface SubscriptionRequest {
+  id: string;
+  seller_id: string;
+  seller_name: string;
+  shop_name: string;
+  seller_email: string;
+  plan_tier: SubscriptionTierId;
+  billing_cycle: "monthly" | "annual";
+  amount_lkr: number;
+  payment_method: "bank_slip" | "visa_gateway";
+  reference_no: string;
+  slip_url: string;
+  status: "pending" | "approved" | "rejected";
+  admin_note?: string;
+  created_at: string;
+}
+
 interface Profile {
   id: string;
   role: "buyer" | "seller" | "admin";
@@ -373,6 +336,7 @@ interface Profile {
   avatar_url?: string;
   subscription_tier?: SubscriptionTierId | null;
   subscription_billing?: "monthly" | "annual";
+  subscription_status?: "none" | "pending" | "active" | "rejected";
   agreed_off_platform: boolean;
 }
 
@@ -421,7 +385,7 @@ interface ChatMessage {
 }
 
 const BUYER_THEME: RoleTheme = {
-  pageBg: "#f0fdf4", // Nature Green
+  pageBg: "#f0fdf4",
   primary: "#16a34a",
   primaryDark: "#14532d",
   accentSoft: "#dcfce7",
@@ -447,7 +411,7 @@ const DEFAULT_SELLER_THEME: RoleTheme = {
 };
 
 const ADMIN_THEME: RoleTheme = {
-  pageBg: "#f0f9ff", // Sky Blue
+  pageBg: "#f0f9ff",
   primary: "#0284c7",
   primaryDark: "#0f5278",
   accentSoft: "#e0f2fe",
@@ -459,16 +423,33 @@ const ADMIN_THEME: RoleTheme = {
   badgeText: "#0f5278",
 };
 
+const SUB_REQUESTS_STORAGE_KEY = "ceylonmemo_subscription_requests_v1";
+
 function getPlanById(tier?: SubscriptionTierId | null): SubscriptionPlan | null {
   if (!tier) return null;
   return SUBSCRIPTION_PLANS.find((p) => p.id === tier) || null;
 }
 
-function getRoleTheme(role: Profile["role"], tier?: SubscriptionTierId | null): RoleTheme {
+function getPlanAmount(plan: SubscriptionPlan, cycle: "monthly" | "annual"): number {
+  if (cycle === "monthly") return plan.monthlyPrice;
+  const discountedMonthly = Math.round(
+    plan.monthlyPrice * (1 - plan.annualDiscountPercent / 100)
+  );
+  return discountedMonthly * 12;
+}
+
+function getRoleTheme(
+  role: Profile["role"],
+  tier?: SubscriptionTierId | null,
+  status?: Profile["subscription_status"]
+): RoleTheme {
   if (role === "buyer") return BUYER_THEME;
   if (role === "seller") {
-    const plan = getPlanById(tier);
-    return plan ? plan.theme : DEFAULT_SELLER_THEME;
+    if (status === "active") {
+      const plan = getPlanById(tier);
+      return plan ? plan.theme : DEFAULT_SELLER_THEME;
+    }
+    return DEFAULT_SELLER_THEME;
   }
   return ADMIN_THEME;
 }
@@ -482,13 +463,29 @@ function getInitials(name?: string) {
     : clean.slice(0, 2).toUpperCase();
 }
 
-function getLocalSubStorageKey(userId: string) {
-  return `ceylonmemo_seller_sub_${userId}`;
+function readLocalRequests(): SubscriptionRequest[] {
+  try {
+    const raw = localStorage.getItem(SUB_REQUESTS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalRequests(list: SubscriptionRequest[]) {
+  try {
+    localStorage.setItem(SUB_REQUESTS_STORAGE_KEY, JSON.stringify(list));
+  } catch {
+    // Ignore storage error
+  }
 }
 
 export default function App() {
   const [souvenirs, setSouvenirs] = useState<Souvenir[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
+  const [subscriptionRequests, setSubscriptionRequests] = useState<SubscriptionRequest[]>([]);
   const [landingCategory, setLandingCategory] = useState<string>("All");
   const [selectedCategory, setSelectedCategory] = useState<string>("All");
   const [expandedCategories, setExpandedCategories] = useState<Record<string, boolean>>({});
@@ -497,14 +494,21 @@ export default function App() {
   const [dataNotice, setDataNotice] = useState<string>("");
   const containerRef = useRef<HTMLDivElement | null>(null);
 
-  // Seller Subscription Plan States
+  // Seller Subscription & Payment States
   const [billingCycle, setBillingCycle] = useState<"monthly" | "annual">("monthly");
-  const [selectedPlanToBuy, setSelectedPlanToBuy] = useState<SubscriptionTierId>("gold");
+  const [checkoutPlan, setCheckoutPlan] = useState<SubscriptionPlan | null>(null);
+  const [paymentMethod, setPaymentMethod] = useState<"bank_slip" | "visa_gateway">("bank_slip");
+  const [paymentRefNo, setPaymentRefNo] = useState("");
+  const [slipFile, setSlipFile] = useState<File | null>(null);
+  const [cardNumber, setCardNumber] = useState("");
+  const [cardExpiry, setCardExpiry] = useState("");
+  const [cardCvv, setCardCvv] = useState("");
+  const [cardHolderName, setCardHolderName] = useState("");
+  const [submittingPayment, setSubmittingPayment] = useState(false);
+  const [paymentMsg, setPaymentMsg] = useState("");
   const [showChangePlanModal, setShowChangePlanModal] = useState(false);
-  const [activatingPlan, setActivatingPlan] = useState(false);
-  const [planStatusMsg, setPlanStatusMsg] = useState("");
 
-  // Profile Modal & Edit States (Buyer, Seller, Admin)
+  // Profile Modal & Edit States
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [editFullName, setEditFullName] = useState("");
   const [editShopName, setEditShopName] = useState("");
@@ -519,7 +523,7 @@ export default function App() {
   const [showNotifications, setShowNotifications] = useState(false);
   const [readNotificationIds, setReadNotificationIds] = useState<Record<string, boolean>>({});
 
-  // Order-Linked Chat States (Buyer <-> Order Seller, Seller <-> Order Buyer)
+  // Order-Linked Chat States
   const [showChatDrawer, setShowChatDrawer] = useState(false);
   const [selectedThreadKey, setSelectedThreadKey] = useState<string>("");
   const [chatDraft, setChatDraft] = useState<string>("");
@@ -602,8 +606,13 @@ export default function App() {
         .replace(/>/g, "&gt;")
         .replace(/"/g, "&quot;");
 
-    const theme = getRoleTheme(profile.role, profile.subscription_tier);
-    const activePlan = getPlanById(profile.subscription_tier);
+    const theme = getRoleTheme(
+      profile.role,
+      profile.subscription_tier,
+      profile.subscription_status
+    );
+    const activePlan =
+      profile.subscription_status === "active" ? getPlanById(profile.subscription_tier) : null;
     const safeName = escapeHtml(profile.full_name || "—");
     const safeShop = escapeHtml(profile.shop_name || "—");
     const safeEmail = escapeHtml(session.user.email || "—");
@@ -741,48 +750,167 @@ export default function App() {
     setExpandedCategories((prev) => ({ ...prev, [cat]: !prev[cat] }));
   }
 
-  async function handleActivateSubscription(tierId: SubscriptionTierId) {
-    if (!session?.user || !profile) return;
-    setActivatingPlan(true);
-    setPlanStatusMsg("");
-
+  async function loadSubscriptionRequests() {
     try {
-      const payload = {
-        subscription_tier: tierId,
-        subscription_billing: billingCycle,
-      };
+      const { data, error } = await supabase
+        .from("subscription_requests")
+        .select("*")
+        .order("created_at", { ascending: false });
 
-      // Save locally so theme & plan stay active even if custom DB columns are still being added
-      try {
-        localStorage.setItem(getLocalSubStorageKey(session.user.id), JSON.stringify(payload));
-      } catch {
-        // Ignore storage errors
+      if (!error && data) {
+        const dbList = data as SubscriptionRequest[];
+        setSubscriptionRequests(dbList);
+        writeLocalRequests(dbList);
+        return;
       }
-
-      const { error } = await supabase
-        .from("profiles")
-        .update(payload)
-        .eq("id", session.user.id);
-
-      if (
-        error &&
-        !error.message.toLowerCase().includes("subscription_tier") &&
-        !error.message.toLowerCase().includes("subscription_billing")
-      ) {
-        setPlanStatusMsg("Notice: " + error.message);
-      }
-
-      const updated: Profile = {
-        ...profile,
-        subscription_tier: tierId,
-        subscription_billing: billingCycle,
-      };
-      setProfile(updated);
-      setShowChangePlanModal(false);
-      setPlanStatusMsg("");
-    } finally {
-      setActivatingPlan(false);
+    } catch {
+      // Fallback to localStorage if table not created yet
     }
+    setSubscriptionRequests(readLocalRequests());
+  }
+
+  function openPlanPaymentModal(plan: SubscriptionPlan) {
+    setCheckoutPlan(plan);
+    setPaymentMethod("bank_slip");
+    setPaymentRefNo("");
+    setSlipFile(null);
+    setCardNumber("");
+    setCardExpiry("");
+    setCardCvv("");
+    setCardHolderName(profile?.full_name || "");
+    setPaymentMsg("");
+  }
+
+  async function handleSubmitSubscriptionPayment(e: React.FormEvent) {
+    e.preventDefault();
+    if (!session?.user || !profile || !checkoutPlan) return;
+
+    const amountLkr = getPlanAmount(checkoutPlan, billingCycle);
+    setPaymentMsg("");
+
+    if (paymentMethod === "bank_slip") {
+      if (!slipFile) {
+        setPaymentMsg("Please upload your Bank Transfer / Deposit Slip image or PDF.");
+        return;
+      }
+      if (!paymentRefNo.trim()) {
+        setPaymentMsg("Please enter the Bank Reference / Slip Number.");
+        return;
+      }
+    } else {
+      const digits = cardNumber.replace(/\s+/g, "");
+      if (digits.length < 12 || !cardExpiry.trim() || cardCvv.trim().length < 3 || !cardHolderName.trim()) {
+        setPaymentMsg("Please enter valid Visa / MasterCard details to proceed.");
+        return;
+      }
+    }
+
+    setSubmittingPayment(true);
+    try {
+      let uploadedSlipUrl = "";
+      if (paymentMethod === "bank_slip" && slipFile) {
+        uploadedSlipUrl = await uploadMediaFile(slipFile, `sub_slip_${checkoutPlan.id}`);
+      }
+
+      const isInstantGateway = paymentMethod === "visa_gateway";
+      const newReq: SubscriptionRequest = {
+        id: `subreq_${Date.now()}`,
+        seller_id: session.user.id,
+        seller_name: profile.full_name || "Seller",
+        shop_name: profile.shop_name || profile.full_name || "Artisan Shop",
+        seller_email: session.user.email || "",
+        plan_tier: checkoutPlan.id,
+        billing_cycle: billingCycle,
+        amount_lkr: amountLkr,
+        payment_method: paymentMethod,
+        reference_no:
+          paymentMethod === "bank_slip"
+            ? paymentRefNo.trim()
+            : `VISA-${cardNumber.replace(/\s+/g, "").slice(-4)}-${Date.now().toString().slice(-5)}`,
+        slip_url: uploadedSlipUrl,
+        status: isInstantGateway ? "approved" : "pending",
+        created_at: new Date().toISOString(),
+      };
+
+      // Try inserting into Supabase table if available
+      const { error: reqErr } = await supabase.from("subscription_requests").insert([
+        {
+          seller_id: newReq.seller_id,
+          seller_name: newReq.seller_name,
+          shop_name: newReq.shop_name,
+          seller_email: newReq.seller_email,
+          plan_tier: newReq.plan_tier,
+          billing_cycle: newReq.billing_cycle,
+          amount_lkr: newReq.amount_lkr,
+          payment_method: newReq.payment_method,
+          reference_no: newReq.reference_no,
+          slip_url: newReq.slip_url,
+          status: newReq.status,
+        },
+      ]);
+
+      if (reqErr) {
+        const currentLocal = readLocalRequests();
+        const updatedLocal = [newReq, ...currentLocal];
+        writeLocalRequests(updatedLocal);
+        setSubscriptionRequests(updatedLocal);
+      } else {
+        await loadSubscriptionRequests();
+      }
+
+      // Update profile subscription state
+      const profilePatch = {
+        subscription_tier: checkoutPlan.id,
+        subscription_billing: billingCycle,
+        subscription_status: isInstantGateway ? ("active" as const) : ("pending" as const),
+      };
+
+      await supabase.from("profiles").update(profilePatch).eq("id", session.user.id);
+
+      setProfile({
+        ...profile,
+        ...profilePatch,
+      });
+
+      setCheckoutPlan(null);
+      setShowChangePlanModal(false);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Payment submission failed";
+      setPaymentMsg("Error: " + msg);
+    } finally {
+      setSubmittingPayment(false);
+    }
+  }
+
+  async function handleAdminReviewSubscription(
+    req: SubscriptionRequest,
+    decision: "approved" | "rejected"
+  ) {
+    // Update request in DB or localStorage
+    const { error } = await supabase
+      .from("subscription_requests")
+      .update({ status: decision })
+      .eq("id", req.id);
+
+    if (error) {
+      const updatedLocal = readLocalRequests().map((item) =>
+        item.id === req.id ? { ...item, status: decision } : item
+      );
+      writeLocalRequests(updatedLocal);
+      setSubscriptionRequests(updatedLocal);
+    } else {
+      await loadSubscriptionRequests();
+    }
+
+    // Update Seller's profile status
+    await supabase
+      .from("profiles")
+      .update({
+        subscription_tier: req.plan_tier,
+        subscription_billing: req.billing_cycle,
+        subscription_status: decision === "approved" ? "active" : "rejected",
+      })
+      .eq("id", req.seller_id);
   }
 
   // Order-linked chat threads:
@@ -964,6 +1092,7 @@ export default function App() {
     expandedCategories,
     expandedGiftBoxes,
     profile?.subscription_tier,
+    profile?.subscription_status,
   ]);
 
   async function loadSouvenirs() {
@@ -1099,25 +1228,38 @@ export default function App() {
     }
   }
 
-  function hydrateLocalSubscription(p: Profile): Profile {
+  function reconcileSellerSubscription(p: Profile): Profile {
     if (p.role !== "seller") return p;
-    if (p.subscription_tier) return p;
-    try {
-      const raw = localStorage.getItem(getLocalSubStorageKey(p.id));
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed?.subscription_tier) {
-          return {
-            ...p,
-            subscription_tier: parsed.subscription_tier,
-            subscription_billing: parsed.subscription_billing || "monthly",
-          };
-        }
-      }
-    } catch {
-      // Ignore storage parse error
+    const allReqs = readLocalRequests();
+    const myLatest = allReqs.find((r) => r.seller_id === p.id);
+    if (!myLatest) {
+      return {
+        ...p,
+        subscription_status: p.subscription_status || "none",
+      };
     }
-    return p;
+    if (myLatest.status === "approved") {
+      return {
+        ...p,
+        subscription_tier: myLatest.plan_tier,
+        subscription_billing: myLatest.billing_cycle,
+        subscription_status: "active",
+      };
+    }
+    if (myLatest.status === "pending") {
+      return {
+        ...p,
+        subscription_tier: myLatest.plan_tier,
+        subscription_billing: myLatest.billing_cycle,
+        subscription_status: "pending",
+      };
+    }
+    return {
+      ...p,
+      subscription_tier: myLatest.plan_tier,
+      subscription_billing: myLatest.billing_cycle,
+      subscription_status: "rejected",
+    };
   }
 
   async function syncUserProfile(currentSession: Session) {
@@ -1137,7 +1279,7 @@ export default function App() {
       }
 
       if (existing) {
-        const p = hydrateLocalSubscription(existing as Profile);
+        const p = reconcileSellerSubscription(existing as Profile);
         setProfile(p);
         hydrateProfileForm(p);
         if (p.shop_name) setArtisanName(p.shop_name);
@@ -1149,7 +1291,7 @@ export default function App() {
 
       const meta = user.user_metadata || {};
       if (meta.role && meta.agreed_off_platform) {
-        const newProfile: Profile = hydrateLocalSubscription({
+        const newProfile: Profile = reconcileSellerSubscription({
           id: user.id,
           role: meta.role === "seller" ? "seller" : "buyer",
           full_name: meta.full_name || "",
@@ -1158,6 +1300,7 @@ export default function App() {
           city: meta.city || "",
           avatar_url: "",
           subscription_tier: null,
+          subscription_status: "none",
           agreed_off_platform: true,
         });
 
@@ -1193,6 +1336,7 @@ export default function App() {
   useEffect(() => {
     loadSouvenirs();
     loadOrders();
+    loadSubscriptionRequests();
 
     supabase.auth
       .getSession()
@@ -1214,6 +1358,7 @@ export default function App() {
         syncUserProfile(nextSession);
         loadSouvenirs();
         loadOrders();
+        loadSubscriptionRequests();
       } else {
         setProfile(null);
       }
@@ -1390,7 +1535,7 @@ export default function App() {
 
     setAuthBusy(true);
     try {
-      const newProfile: Profile = hydrateLocalSubscription({
+      const newProfile: Profile = reconcileSellerSubscription({
         id: session.user.id,
         role: selectedRole,
         full_name: fullName.trim(),
@@ -1399,6 +1544,7 @@ export default function App() {
         city: city.trim(),
         avatar_url: "",
         subscription_tier: null,
+        subscription_status: "none",
         agreed_off_platform: true,
       });
 
@@ -1438,6 +1584,7 @@ export default function App() {
     setShowNotifications(false);
     setShowChatDrawer(false);
     setShowChangePlanModal(false);
+    setCheckoutPlan(null);
   }
 
   async function handleAddSouvenir(e: React.FormEvent) {
@@ -1446,9 +1593,10 @@ export default function App() {
 
     if (!session?.user || !profile) return;
 
-    const activePlan = getPlanById(profile.subscription_tier);
+    const activePlan =
+      profile.subscription_status === "active" ? getPlanById(profile.subscription_tier) : null;
     if (!activePlan) {
-      setStatusMsg("Please activate a Seller Subscription Plan before listing items.");
+      setStatusMsg("Your Seller Subscription Plan must be approved by Admin before listing items.");
       return;
     }
 
@@ -1611,7 +1759,7 @@ export default function App() {
     }
   }
 
-  // Helper to render the 4 subscription cards (used both in Mandatory Gate & Upgrade Modal)
+  // Helper to render the 4 subscription cards + Payment Checkout Modal
   function renderSubscriptionPlansGrid(currentTier?: SubscriptionTierId | null) {
     return (
       <div>
@@ -1667,7 +1815,6 @@ export default function App() {
           }}
         >
           {SUBSCRIPTION_PLANS.map((plan) => {
-            const isSelected = selectedPlanToBuy === plan.id;
             const isCurrent = currentTier === plan.id;
             const discountedMonthly = Math.round(
               plan.monthlyPrice * (1 - plan.annualDiscountPercent / 100)
@@ -1677,20 +1824,15 @@ export default function App() {
             return (
               <div
                 key={plan.id}
-                onClick={() => setSelectedPlanToBuy(plan.id)}
                 className="cm-card"
                 style={{
                   backgroundColor: plan.theme.pageBg,
-                  border: isSelected
-                    ? `3px solid ${plan.theme.primaryDark}`
-                    : `2px solid ${plan.theme.border}`,
+                  border: `2px solid ${plan.theme.border}`,
                   borderRadius: "14px",
                   padding: "14px",
                   display: "flex",
                   flexDirection: "column",
                   justifyContent: "space-between",
-                  cursor: "pointer",
-                  boxShadow: isSelected ? "0 12px 24px rgba(0,0,0,0.12)" : "none",
                 }}
               >
                 <div>
@@ -1825,12 +1967,7 @@ export default function App() {
                 <button
                   type="button"
                   className="cm-btn"
-                  disabled={activatingPlan}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setSelectedPlanToBuy(plan.id);
-                    handleActivateSubscription(plan.id);
-                  }}
+                  onClick={() => openPlanPaymentModal(plan)}
                   style={{
                     width: "100%",
                     padding: "9px 10px",
@@ -1839,19 +1976,292 @@ export default function App() {
                     backgroundColor: plan.theme.primaryDark,
                     color: "#ffffff",
                     fontWeight: "bold",
-                    fontSize: "12.5px",
+                    fontSize: "12px",
                     cursor: "pointer",
                   }}
                 >
-                  {activatingPlan && isSelected
-                    ? "Activating..."
-                    : isCurrent
-                    ? `Current Plan (${plan.name})`
-                    : `Select & Activate ${plan.name}`}
+                  {isCurrent
+                    ? `Renew / Switch (${plan.name})`
+                    : `Pay & Request ${plan.name}`}
                 </button>
               </div>
             );
           })}
+        </div>
+      </div>
+    );
+  }
+
+  // Payment Modal (Bank Transfer Slip Upload OR Visa/MasterCard Gateway)
+  function renderPlanPaymentModal() {
+    if (!checkoutPlan) return null;
+    const totalDue = getPlanAmount(checkoutPlan, billingCycle);
+
+    return (
+      <div
+        style={{
+          position: "fixed",
+          inset: 0,
+          backgroundColor: "rgba(15, 23, 42, 0.65)",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          padding: "16px",
+          zIndex: 80,
+          overflowY: "auto",
+        }}
+      >
+        <div
+          className="cm-modal-pop"
+          style={{
+            width: "100%",
+            maxWidth: "480px",
+            backgroundColor: "#ffffff",
+            borderRadius: "16px",
+            border: `2px solid ${checkoutPlan.theme.border}`,
+            overflow: "hidden",
+            boxShadow: "0 20px 45px rgba(0,0,0,0.3)",
+            margin: "auto",
+          }}
+        >
+          <div
+            style={{
+              backgroundColor: checkoutPlan.theme.primaryDark,
+              color: "#ffffff",
+              padding: "14px 18px",
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+            }}
+          >
+            <div>
+              <div style={{ fontWeight: "bold", fontSize: "16px" }}>
+                Pay for {checkoutPlan.name} ({billingCycle === "annual" ? "Annual" : "Monthly"})
+              </div>
+              <div style={{ fontSize: "12.5px", opacity: 0.9 }}>
+                Total Payable: <strong>LKR {totalDue.toLocaleString()}</strong>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setCheckoutPlan(null)}
+              style={{
+                border: "none",
+                backgroundColor: "#ffffff",
+                color: checkoutPlan.theme.primaryDark,
+                borderRadius: "7px",
+                padding: "4px 9px",
+                fontWeight: "bold",
+                cursor: "pointer",
+              }}
+            >
+              ✕
+            </button>
+          </div>
+
+          <div style={{ padding: "16px 18px" }}>
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "1fr 1fr",
+                gap: "8px",
+                marginBottom: "14px",
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  setPaymentMethod("bank_slip");
+                  setPaymentMsg("");
+                }}
+                style={{
+                  padding: "9px",
+                  borderRadius: "9px",
+                  border:
+                    paymentMethod === "bank_slip"
+                      ? `2px solid ${checkoutPlan.theme.primaryDark}`
+                      : "1px solid #cbd5e1",
+                  backgroundColor:
+                    paymentMethod === "bank_slip" ? checkoutPlan.theme.accentSoft : "#f8fafc",
+                  color: checkoutPlan.theme.primaryDark,
+                  fontWeight: "bold",
+                  fontSize: "12px",
+                  cursor: "pointer",
+                }}
+              >
+                Bank Transfer + Slip
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setPaymentMethod("visa_gateway");
+                  setPaymentMsg("");
+                }}
+                style={{
+                  padding: "9px",
+                  borderRadius: "9px",
+                  border:
+                    paymentMethod === "visa_gateway"
+                      ? `2px solid ${checkoutPlan.theme.primaryDark}`
+                      : "1px solid #cbd5e1",
+                  backgroundColor:
+                    paymentMethod === "visa_gateway" ? checkoutPlan.theme.accentSoft : "#f8fafc",
+                  color: checkoutPlan.theme.primaryDark,
+                  fontWeight: "bold",
+                  fontSize: "12px",
+                  cursor: "pointer",
+                }}
+              >
+                Visa / MasterCard
+              </button>
+            </div>
+
+            <form
+              onSubmit={handleSubmitSubscriptionPayment}
+              style={{ display: "flex", flexDirection: "column", gap: "10px" }}
+            >
+              {paymentMethod === "bank_slip" ? (
+                <>
+                  <div
+                    style={{
+                      backgroundColor: checkoutPlan.theme.pageBg,
+                      border: `1px solid ${checkoutPlan.theme.border}`,
+                      borderRadius: "10px",
+                      padding: "10px 12px",
+                      fontSize: "12px",
+                      color: checkoutPlan.theme.text,
+                      lineHeight: "1.6",
+                    }}
+                  >
+                    <div style={{ fontWeight: "bold", marginBottom: "3px" }}>
+                      Transfer LKR {totalDue.toLocaleString()} to CeylonMemo Bank Account:
+                    </div>
+                    <div>
+                      <strong>Bank:</strong> {BANK_ACCOUNT_DETAILS.bankName}
+                    </div>
+                    <div>
+                      <strong>Account Name:</strong> {BANK_ACCOUNT_DETAILS.accountName}
+                    </div>
+                    <div>
+                      <strong>Account No:</strong> {BANK_ACCOUNT_DETAILS.accountNumber} (
+                      {BANK_ACCOUNT_DETAILS.branch})
+                    </div>
+                  </div>
+
+                  <input
+                    type="text"
+                    placeholder="Bank Slip / Transfer Reference Number"
+                    value={paymentRefNo}
+                    onChange={(e) => setPaymentRefNo(e.target.value)}
+                    style={{
+                      ...compactInputStyle,
+                      borderColor: checkoutPlan.theme.border,
+                      backgroundColor: checkoutPlan.theme.pageBg,
+                    }}
+                  />
+
+                  <label
+                    style={{
+                      fontSize: "12px",
+                      fontWeight: "bold",
+                      color: checkoutPlan.theme.primaryDark,
+                    }}
+                  >
+                    Upload Payment Receipt / Slip (Image or PDF):
+                    <input
+                      type="file"
+                      accept="image/*,application/pdf"
+                      onChange={(e) => setSlipFile(e.target.files?.[0] || null)}
+                      style={{ display: "block", marginTop: "5px", fontSize: "12px" }}
+                    />
+                  </label>
+
+                  <div style={{ fontSize: "11.5px", color: "#475569" }}>
+                    After uploading your slip, a verification request will be sent to Admin. Your{" "}
+                    <strong>{checkoutPlan.name}</strong> activates as soon as Admin approves it.
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div
+                    style={{
+                      backgroundColor: "#eff6ff",
+                      border: "1px solid #93c5fd",
+                      borderRadius: "10px",
+                      padding: "9px 12px",
+                      fontSize: "12px",
+                      color: "#1e3a8a",
+                    }}
+                  >
+                    <strong>Visa / MasterCard Instant Checkout</strong> (Connect PayHere / Stripe
+                    merchant credentials in production for live card settlement).
+                  </div>
+
+                  <input
+                    type="text"
+                    placeholder="Cardholder Name"
+                    value={cardHolderName}
+                    onChange={(e) => setCardHolderName(e.target.value)}
+                    style={compactInputStyle}
+                  />
+                  <input
+                    type="text"
+                    placeholder="Visa / MasterCard Number (16 digits)"
+                    maxLength={19}
+                    value={cardNumber}
+                    onChange={(e) => setCardNumber(e.target.value)}
+                    style={compactInputStyle}
+                  />
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
+                    <input
+                      type="text"
+                      placeholder="MM / YY"
+                      maxLength={7}
+                      value={cardExpiry}
+                      onChange={(e) => setCardExpiry(e.target.value)}
+                      style={compactInputStyle}
+                    />
+                    <input
+                      type="password"
+                      placeholder="CVV"
+                      maxLength={4}
+                      value={cardCvv}
+                      onChange={(e) => setCardCvv(e.target.value)}
+                      style={compactInputStyle}
+                    />
+                  </div>
+                </>
+              )}
+
+              <button
+                type="submit"
+                className="cm-btn"
+                disabled={submittingPayment}
+                style={{
+                  padding: "10px",
+                  borderRadius: "9px",
+                  border: "none",
+                  backgroundColor: checkoutPlan.theme.primaryDark,
+                  color: "#ffffff",
+                  fontWeight: "bold",
+                  fontSize: "13px",
+                  cursor: "pointer",
+                }}
+              >
+                {submittingPayment
+                  ? "Processing..."
+                  : paymentMethod === "bank_slip"
+                  ? "Submit Slip & Send Admin Approval Request"
+                  : `Pay LKR ${totalDue.toLocaleString()} with Card`}
+              </button>
+
+              {paymentMsg && (
+                <p style={{ margin: 0, fontSize: "12px", fontWeight: "bold", color: "#991b1b" }}>
+                  {paymentMsg}
+                </p>
+              )}
+            </form>
+          </div>
         </div>
       </div>
     );
@@ -2973,7 +3383,7 @@ export default function App() {
   }
 
   // =========================================================================
-  // 2. COMPLETE SOCIAL PROFILE SCREEN (For first-time Google / FB / X signups)
+  // 2. COMPLETE SOCIAL PROFILE SCREEN
   // =========================================================================
   if (profileLoading) {
     return (
@@ -3135,16 +3545,32 @@ export default function App() {
   }
 
   // =========================================================================
-  // 2B. MANDATORY SELLER SUBSCRIPTION GATE (If Seller has no active plan)
+  // 2B. MANDATORY SELLER SUBSCRIPTION PAYMENT + ADMIN APPROVAL GATE
   // =========================================================================
-  const activeSellerPlan = profile.role === "seller" ? getPlanById(profile.subscription_tier) : null;
+  const mySellerRequests =
+    profile.role === "seller"
+      ? subscriptionRequests.filter((r) => r.seller_id === session.user.id)
+      : [];
+  const latestSellerReq = mySellerRequests[0] || null;
+  const isSellerPlanApproved =
+    profile.role === "seller" &&
+    (profile.subscription_status === "active" || latestSellerReq?.status === "approved");
+  const activeSellerPlan = isSellerPlanApproved
+    ? getPlanById(latestSellerReq?.plan_tier || profile.subscription_tier)
+    : null;
 
   if (profile.role === "seller" && !activeSellerPlan) {
+    const isPendingApproval =
+      profile.subscription_status === "pending" || latestSellerReq?.status === "pending";
+    const isRejected =
+      profile.subscription_status === "rejected" || latestSellerReq?.status === "rejected";
+    const pendingPlan = getPlanById(latestSellerReq?.plan_tier || profile.subscription_tier);
+
     return (
       <div
         style={{
           minHeight: "100vh",
-          backgroundColor: "#f8fafc",
+          backgroundColor: pendingPlan ? pendingPlan.theme.pageBg : "#f8fafc",
           fontFamily: "sans-serif",
           padding: "20px 16px",
           color: "#1e293b",
@@ -3169,11 +3595,11 @@ export default function App() {
           >
             <div>
               <h2 style={{ margin: 0, color: "#0f5278", fontSize: "20px" }}>
-                CeylonMemo — Choose Your Seller Shop Plan
+                CeylonMemo — Seller Subscription &amp; Payment Verification
               </h2>
               <p style={{ margin: "3px 0 0", fontSize: "12.5px", color: "#475569" }}>
-                Signed in as <strong>{profile.shop_name || profile.full_name}</strong> • A shop
-                subscription plan is required before accessing your Seller dashboard.
+                Signed in as <strong>{profile.shop_name || profile.full_name}</strong> • Pay via
+                Bank Transfer Slip (for Admin approval) or Visa/MasterCard to unlock your shop.
               </p>
             </div>
 
@@ -3195,32 +3621,65 @@ export default function App() {
             </button>
           </div>
 
-          {planStatusMsg && (
+          {isPendingApproval && (
             <div
               style={{
                 backgroundColor: "#fef9c3",
-                border: "1px solid #fde047",
+                border: "2px solid #eab308",
+                borderRadius: "14px",
+                padding: "16px",
+                marginBottom: "18px",
                 color: "#713f12",
-                padding: "10px 14px",
-                borderRadius: "10px",
-                fontSize: "12.5px",
-                marginBottom: "14px",
               }}
             >
-              {planStatusMsg}
+              <div style={{ fontWeight: "bold", fontSize: "15px", marginBottom: "4px" }}>
+                Subscription Payment Submitted — Pending Admin Approval
+              </div>
+              <div style={{ fontSize: "13px", lineHeight: "1.6" }}>
+                Plan Requested: <strong>{pendingPlan?.name || "Seller Plan"}</strong> (
+                {latestSellerReq?.billing_cycle === "annual" ? "Annual" : "Monthly"} • LKR{" "}
+                {latestSellerReq?.amount_lkr.toLocaleString()}) • Reference:{" "}
+                <strong>{latestSellerReq?.reference_no}</strong>
+              </div>
+              <div style={{ fontSize: "12px", marginTop: "6px" }}>
+                Your Seller dashboard will unlock automatically once Admin verifies your slip and
+                approves the request.
+              </div>
+            </div>
+          )}
+
+          {isRejected && (
+            <div
+              style={{
+                backgroundColor: "#fee2e2",
+                border: "2px solid #ef4444",
+                borderRadius: "14px",
+                padding: "14px 16px",
+                marginBottom: "18px",
+                color: "#991b1b",
+                fontSize: "13px",
+              }}
+            >
+              <strong>Previous Slip Rejected:</strong> Please upload a clear payment receipt or pay
+              with Visa/MasterCard below.
             </div>
           )}
 
           {renderSubscriptionPlansGrid(null)}
+          {renderPlanPaymentModal()}
         </div>
       </div>
     );
   }
 
   // =========================================================================
-  // 3. AUTHENTICATED MARKETPLACE DASHBOARD (Buyer / Seller / Admin)
+  // 3. AUTHENTICATED MARKETPLACE DASHBOARD (Buyer / Approved Seller / Admin)
   // =========================================================================
-  const theme = getRoleTheme(profile.role, profile.subscription_tier);
+  const theme = getRoleTheme(
+    profile.role,
+    activeSellerPlan?.id || profile.subscription_tier,
+    isSellerPlanApproved ? "active" : profile.subscription_status
+  );
   const normalizedQuery = searchQuery.trim().toLowerCase();
 
   const allVerifiedSouvenirs = souvenirs.filter((s) => s.is_verified);
@@ -3274,6 +3733,8 @@ export default function App() {
     activeSellerPlan !== null &&
     activeSellerPlan.maxItems !== null &&
     mySellerProducts.length >= activeSellerPlan.maxItems;
+
+  const pendingSubscriptionRequests = subscriptionRequests.filter((r) => r.status === "pending");
 
   const activeThread =
     chatThreads.find((t) => t.key === selectedThreadKey) || chatThreads[0] || null;
@@ -3552,10 +4013,7 @@ export default function App() {
               <button
                 type="button"
                 className="cm-btn"
-                onClick={() => {
-                  setSelectedPlanToBuy(activeSellerPlan.id);
-                  setShowChangePlanModal(true);
-                }}
+                onClick={() => setShowChangePlanModal(true)}
                 style={{
                   padding: "7px 12px",
                   borderRadius: "8px",
@@ -3756,7 +4214,6 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Buyer Order-Only Notifications Drawer */}
               {showNotifications && (
                 <div
                   className="cm-modal-pop"
@@ -4289,11 +4746,10 @@ export default function App() {
         )}
 
         {/* ===================================================================== */}
-        {/* SELLER VIEW (Colored dynamically by Silver / Gold / Platinum / Diamond) */}
+        {/* SELLER VIEW (Colored dynamically by Admin-approved Plan)              */}
         {/* ===================================================================== */}
         {profile.role === "seller" && activeSellerPlan && (
           <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
-            {/* Active Subscription Summary Banner */}
             <div
               style={{
                 backgroundColor: "#ffffff",
@@ -4833,10 +5289,182 @@ export default function App() {
         )}
 
         {/* ===================================================================== */}
-        {/* ADMIN VIEW (Sky Blue Theme)                                           */}
+        {/* ADMIN VIEW (Sky Blue Theme + Subscription Payment Slip Approvals)     */}
         {/* ===================================================================== */}
         {profile.role === "admin" && (
           <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
+            {/* Seller Subscription Payment Requests */}
+            <div
+              style={{
+                backgroundColor: "#ffffff",
+                border: `2px solid ${ADMIN_THEME.border}`,
+                borderRadius: "14px",
+                padding: "14px",
+              }}
+            >
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  flexWrap: "wrap",
+                  gap: "8px",
+                  marginBottom: "10px",
+                }}
+              >
+                <h4 style={{ margin: 0, color: ADMIN_THEME.primaryDark, fontSize: "15px" }}>
+                  Seller Subscription Payment Requests ({pendingSubscriptionRequests.length}{" "}
+                  Pending)
+                </h4>
+                <button
+                  type="button"
+                  onClick={loadSubscriptionRequests}
+                  style={{
+                    padding: "5px 10px",
+                    borderRadius: "7px",
+                    border: `1px solid ${ADMIN_THEME.border}`,
+                    backgroundColor: ADMIN_THEME.accentSoft,
+                    color: ADMIN_THEME.primaryDark,
+                    fontWeight: "bold",
+                    fontSize: "11.5px",
+                    cursor: "pointer",
+                  }}
+                >
+                  Refresh Requests
+                </button>
+              </div>
+
+              {subscriptionRequests.length === 0 ? (
+                <p style={{ margin: 0, fontSize: "12.5px", color: ADMIN_THEME.muted }}>
+                  No seller subscription payment slips submitted yet.
+                </p>
+              ) : (
+                <div className="cm-compact-grid">
+                  {subscriptionRequests.map((req) => {
+                    const reqPlan = getPlanById(req.plan_tier);
+                    return (
+                      <div
+                        key={req.id}
+                        className="cm-card"
+                        style={{
+                          backgroundColor: reqPlan ? reqPlan.theme.pageBg : ADMIN_THEME.pageBg,
+                          border: `1.5px solid ${
+                            reqPlan ? reqPlan.theme.border : ADMIN_THEME.border
+                          }`,
+                          borderRadius: "10px",
+                          padding: "10px",
+                          fontSize: "12px",
+                          display: "flex",
+                          flexDirection: "column",
+                          justifyContent: "space-between",
+                          gap: "7px",
+                        }}
+                      >
+                        <div>
+                          <div
+                            style={{
+                              fontWeight: "bold",
+                              color: reqPlan ? reqPlan.theme.primaryDark : ADMIN_THEME.primaryDark,
+                              marginBottom: "3px",
+                            }}
+                          >
+                            {reqPlan?.name || req.plan_tier.toUpperCase()} ({req.billing_cycle})
+                          </div>
+                          <div style={{ fontWeight: "bold", marginBottom: "3px" }}>
+                            LKR {req.amount_lkr.toLocaleString()}
+                          </div>
+                          <div style={{ color: "#334155", marginBottom: "2px" }}>
+                            Shop: <strong>{req.shop_name}</strong>
+                          </div>
+                          <div style={{ color: "#475569", marginBottom: "2px" }}>
+                            Seller: {req.seller_name}
+                          </div>
+                          <div style={{ color: "#475569", marginBottom: "4px" }}>
+                            Ref: <strong>{req.reference_no}</strong>
+                          </div>
+
+                          {req.slip_url && (
+                            <div style={{ marginBottom: "6px" }}>
+                              <a
+                                href={req.slip_url}
+                                target="_blank"
+                                rel="noreferrer"
+                                style={{
+                                  display: "inline-block",
+                                  padding: "4px 8px",
+                                  borderRadius: "6px",
+                                  backgroundColor: "#ffffff",
+                                  border: `1px solid ${ADMIN_THEME.border}`,
+                                  color: ADMIN_THEME.primaryDark,
+                                  fontWeight: "bold",
+                                  fontSize: "11px",
+                                  textDecoration: "none",
+                                }}
+                              >
+                                View Payment Slip ↗
+                              </a>
+                            </div>
+                          )}
+
+                          <div>
+                            Status:{" "}
+                            <span
+                              className={
+                                req.status === "approved"
+                                  ? "cm-verified-badge"
+                                  : "cm-pending-badge"
+                              }
+                            >
+                              {req.status.toUpperCase()}
+                            </span>
+                          </div>
+                        </div>
+
+                        {req.status === "pending" && (
+                          <div style={{ display: "flex", gap: "5px" }}>
+                            <button
+                              type="button"
+                              onClick={() => handleAdminReviewSubscription(req, "approved")}
+                              style={{
+                                flex: 1,
+                                padding: "6px",
+                                borderRadius: "7px",
+                                border: "none",
+                                backgroundColor: "#15803d",
+                                color: "#ffffff",
+                                fontWeight: "bold",
+                                fontSize: "11px",
+                                cursor: "pointer",
+                              }}
+                            >
+                              Approve Plan
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleAdminReviewSubscription(req, "rejected")}
+                              style={{
+                                padding: "6px 8px",
+                                borderRadius: "7px",
+                                border: "none",
+                                backgroundColor: "#dc2626",
+                                color: "#ffffff",
+                                fontWeight: "bold",
+                                fontSize: "11px",
+                                cursor: "pointer",
+                              }}
+                            >
+                              Reject
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Product Verification */}
             <div
               style={{
                 backgroundColor: "#ffffff",
@@ -4961,6 +5589,7 @@ export default function App() {
               )}
             </div>
 
+            {/* Hotel Delivery Orders */}
             <div
               style={{
                 backgroundColor: "#ffffff",
@@ -5057,7 +5686,8 @@ export default function App() {
                     Upgrade or Switch Your Seller Shop Plan
                   </h3>
                   <div style={{ fontSize: "12px", color: theme.muted }}>
-                    Your Seller dashboard theme &amp; limits update immediately upon activation.
+                    Pay with Visa/MasterCard for instant switch or upload a Bank Slip for Admin
+                    approval.
                   </div>
                 </div>
                 <button
@@ -5077,10 +5707,12 @@ export default function App() {
                 </button>
               </div>
 
-              {renderSubscriptionPlansGrid(profile.subscription_tier)}
+              {renderSubscriptionPlansGrid(activeSellerPlan?.id || null)}
             </div>
           </div>
         )}
+
+        {renderPlanPaymentModal()}
 
         {/* ===================================================================== */}
         {/* SHARED PROFILE MODAL (Buyer, Seller & Admin)                          */}
