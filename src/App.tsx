@@ -74,7 +74,8 @@ export default function App() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [profileLoading, setProfileLoading] = useState(false);
 
-  // Pre-login Screen States
+  // Landing Page vs Auth Modal States
+  const [showAuthModal, setShowAuthModal] = useState(false);
   const [authTab, setAuthTab] = useState<"login" | "register">("login");
   const [selectedRole, setSelectedRole] = useState<"buyer" | "seller">("buyer");
   const [isAdminLogin, setIsAdminLogin] = useState(false);
@@ -115,6 +116,15 @@ export default function App() {
   const [deliveryNotes, setDeliveryNotes] = useState("");
   const [orderStatusMsg, setOrderStatusMsg] = useState("");
   const [submittingOrder, setSubmittingOrder] = useState(false);
+
+  function openAuth(tab: "login" | "register", roleChoice: "buyer" | "seller" = "buyer") {
+    setIsAdminLogin(false);
+    setAuthTab(tab);
+    setSelectedRole(roleChoice);
+    setAuthError("");
+    setAuthSuccess("");
+    setShowAuthModal(true);
+  }
 
   async function loadSouvenirs() {
     const { data, error } = await supabase
@@ -158,7 +168,6 @@ export default function App() {
         return;
       }
 
-      // If user registered via Email confirmation link, metadata holds their role & agreement
       const meta = user.user_metadata || {};
       if (meta.role && meta.agreed_off_platform) {
         const newProfile: Profile = {
@@ -182,7 +191,6 @@ export default function App() {
         }
       }
 
-      // Otherwise (e.g. first-time Google/FB/X login), prompt user to complete profile
       setFullName(meta.full_name || meta.name || "");
       setProfile(null);
     } finally {
@@ -237,7 +245,6 @@ export default function App() {
         if (error) {
           setAuthError("Admin login failed: " + error.message);
         } else if (data.user) {
-          // Ensure admin profile exists
           await supabase.from("profiles").upsert([
             {
               id: data.user.id,
@@ -247,6 +254,7 @@ export default function App() {
             },
           ]);
           setPassword("");
+          setShowAuthModal(false);
         }
         return;
       }
@@ -300,6 +308,7 @@ export default function App() {
               agreed_off_platform: true,
             },
           ]);
+          setShowAuthModal(false);
         } else {
           setAuthSuccess(
             "Registration successful! A verification email has been sent to your inbox. Please verify your email before logging in."
@@ -335,6 +344,7 @@ export default function App() {
             return;
           }
           setPassword("");
+          setShowAuthModal(false);
         }
       }
     } finally {
@@ -413,6 +423,7 @@ export default function App() {
     setProfile(null);
     setAuthError("");
     setAuthSuccess("");
+    setShowAuthModal(false);
   }
 
   async function uploadMediaFile(file: File, prefix: string): Promise<string> {
@@ -599,397 +610,778 @@ export default function App() {
   }
 
   // =========================================================================
-  // 1. PRE-LOGIN / REGISTRATION INTERFACE (Nature Blue, Calm Yellow, Sky Blue)
+  // 1. PUBLIC LANDING PAGE + REGISTER / LOGIN MODAL (Nature Blue, Calm Yellow, Sky Blue)
   // =========================================================================
   if (!session) {
+    const previewSouvenirs = souvenirs.filter((s) => s.is_verified).slice(0, 3);
+
     return (
       <div
         style={{
           minHeight: "100vh",
-          background: "linear-gradient(160deg, #0f5278 0%, #38bdf8 55%, #fef9c3 100%)",
-          padding: "24px 16px",
+          backgroundColor: "#f0f9ff",
           fontFamily: "sans-serif",
           color: "#0c3b57",
         }}
       >
-        <div
+        {/* Top Navbar */}
+        <header
           style={{
-            maxWidth: "480px",
-            margin: "0 auto",
-            backgroundColor: "#ffffff",
-            borderRadius: "16px",
-            boxShadow: "0 12px 30px rgba(15, 82, 120, 0.22)",
-            border: "2px solid #bae6fd",
-            overflow: "hidden",
+            backgroundColor: "#0f5278",
+            color: "#ffffff",
+            padding: "14px 20px",
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            flexWrap: "wrap",
+            gap: "10px",
+            position: "sticky",
+            top: 0,
+            zIndex: 10,
+            boxShadow: "0 2px 10px rgba(15, 82, 120, 0.25)",
           }}
         >
-          {/* Nature Blue + Sky Blue Header */}
-          <div
-            style={{
-              background: "linear-gradient(135deg, #0f5278 0%, #0284c7 100%)",
-              color: "#ffffff",
-              padding: "22px 20px",
-              textAlign: "center",
-            }}
-          >
-            <h1 style={{ margin: "0 0 6px", fontSize: "26px", letterSpacing: "0.5px" }}>
+          <div>
+            <div style={{ fontSize: "20px", fontWeight: "bold", letterSpacing: "0.4px" }}>
               CeylonMemo
-            </h1>
-            <p style={{ margin: 0, fontSize: "13px", color: "#e0f2fe" }}>
-              Authentic Sri Lankan Artisan Marketplace &amp; Hotel Delivery
-            </p>
+            </div>
+            <div style={{ fontSize: "11px", color: "#bae6fd" }}>
+              Sri Lankan Artisan &amp; Hotel Delivery
+            </div>
           </div>
 
-          <div style={{ padding: "20px" }}>
-            {/* Off-Platform Liability Warning in Calm Yellow */}
-            <div
+          <div style={{ display: "flex", gap: "8px" }}>
+            <button
+              type="button"
+              onClick={() => openAuth("login", "buyer")}
               style={{
-                backgroundColor: "#fef9c3",
-                border: "1px solid #fde047",
-                borderRadius: "10px",
-                padding: "10px 12px",
-                fontSize: "12.5px",
-                color: "#713f12",
-                marginBottom: "16px",
-                lineHeight: "1.45",
+                padding: "8px 16px",
+                borderRadius: "8px",
+                border: "1px solid #7dd3fc",
+                backgroundColor: "transparent",
+                color: "#ffffff",
+                fontWeight: "bold",
+                cursor: "pointer",
               }}
             >
-              <strong>Disclaimer:</strong> {OFF_PLATFORM_NOTICE}
-            </div>
+              Login
+            </button>
+            <button
+              type="button"
+              onClick={() => openAuth("register", "buyer")}
+              style={{
+                padding: "8px 16px",
+                borderRadius: "8px",
+                border: "none",
+                backgroundColor: "#fde047",
+                color: "#0f5278",
+                fontWeight: "bold",
+                cursor: "pointer",
+              }}
+            >
+              Register
+            </button>
+          </div>
+        </header>
 
-            {!isAdminLogin ? (
-              <>
-                {/* Login vs Register Switch */}
-                <div
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns: "1fr 1fr",
-                    gap: "8px",
-                    backgroundColor: "#e0f2fe",
-                    padding: "4px",
-                    borderRadius: "10px",
-                    marginBottom: "14px",
-                  }}
-                >
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAuthTab("login");
-                      setAuthError("");
-                      setAuthSuccess("");
-                    }}
-                    style={{
-                      padding: "9px",
-                      borderRadius: "8px",
-                      border: "none",
-                      cursor: "pointer",
-                      fontWeight: "bold",
-                      backgroundColor: authTab === "login" ? "#0f5278" : "transparent",
-                      color: authTab === "login" ? "#ffffff" : "#0f5278",
-                    }}
-                  >
-                    Login
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAuthTab("register");
-                      setAuthError("");
-                      setAuthSuccess("");
-                    }}
-                    style={{
-                      padding: "9px",
-                      borderRadius: "8px",
-                      border: "none",
-                      cursor: "pointer",
-                      fontWeight: "bold",
-                      backgroundColor: authTab === "register" ? "#0f5278" : "transparent",
-                      color: authTab === "register" ? "#ffffff" : "#0f5278",
-                    }}
-                  >
-                    Register
-                  </button>
-                </div>
+        {/* Hero Section */}
+        <section
+          style={{
+            background: "linear-gradient(155deg, #0f5278 0%, #0284c7 60%, #7dd3fc 100%)",
+            color: "#ffffff",
+            padding: "44px 20px",
+            textAlign: "center",
+          }}
+        >
+          <div style={{ maxWidth: "740px", margin: "0 auto" }}>
+            <span
+              style={{
+                display: "inline-block",
+                backgroundColor: "#fef9c3",
+                color: "#713f12",
+                fontWeight: "bold",
+                fontSize: "12px",
+                padding: "5px 12px",
+                borderRadius: "999px",
+                marginBottom: "14px",
+              }}
+            >
+              100% Verified Local Artisans • Direct Hotel Delivery
+            </span>
 
-                {/* Role Selection: Buyer vs Seller (for both Login & Register) */}
-                <div style={{ marginBottom: "14px" }}>
-                  <div
-                    style={{
-                      fontSize: "12px",
-                      fontWeight: "bold",
-                      color: "#0f5278",
-                      marginBottom: "6px",
-                    }}
-                  >
-                    Select Account Type:
-                  </div>
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedRole("buyer")}
-                      style={{
-                        padding: "10px",
-                        borderRadius: "10px",
-                        cursor: "pointer",
-                        fontWeight: "bold",
-                        border: selectedRole === "buyer" ? "2px solid #0f5278" : "1px solid #bae6fd",
-                        backgroundColor: selectedRole === "buyer" ? "#fef08a" : "#f0f9ff",
-                        color: "#0f5278",
-                      }}
-                    >
-                      Buyer (Tourist)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedRole("seller")}
-                      style={{
-                        padding: "10px",
-                        borderRadius: "10px",
-                        cursor: "pointer",
-                        fontWeight: "bold",
-                        border: selectedRole === "seller" ? "2px solid #0f5278" : "1px solid #bae6fd",
-                        backgroundColor: selectedRole === "seller" ? "#fef08a" : "#f0f9ff",
-                        color: "#0f5278",
-                      }}
-                    >
-                      Seller (Artisan)
-                    </button>
-                  </div>
-                </div>
+            <h1 style={{ margin: "0 0 12px", fontSize: "30px", lineHeight: "1.25" }}>
+              Take Home Authentic Sri Lankan Craftsmanship Without the Hassle
+            </h1>
 
-                {/* Email & Password Form */}
-                <form
-                  onSubmit={handleEmailAuth}
-                  style={{ display: "flex", flexDirection: "column", gap: "10px" }}
-                >
-                  {authTab === "register" && (
-                    <>
-                      <input
-                        type="text"
-                        placeholder="Full Name"
-                        value={fullName}
-                        onChange={(e) => setFullName(e.target.value)}
-                        style={inputStyle}
-                      />
-                      {selectedRole === "seller" && (
-                        <input
-                          type="text"
-                          placeholder="Artisan / Shop Name"
-                          value={shopName}
-                          onChange={(e) => setShopName(e.target.value)}
-                          style={inputStyle}
-                        />
-                      )}
-                      <input
-                        type="text"
-                        placeholder="WhatsApp / Phone Number"
-                        value={phone}
-                        onChange={(e) => setPhone(e.target.value)}
-                        style={inputStyle}
-                      />
-                      {selectedRole === "seller" && (
-                        <input
-                          type="text"
-                          placeholder="City / Town (e.g. Kandy, Galle)"
-                          value={city}
-                          onChange={(e) => setCity(e.target.value)}
-                          style={inputStyle}
-                        />
-                      )}
-                    </>
-                  )}
+            <p
+              style={{
+                margin: "0 auto 24px",
+                maxWidth: "580px",
+                fontSize: "15px",
+                lineHeight: "1.6",
+                color: "#e0f2fe",
+              }}
+            >
+              Connect directly with verified Sri Lankan woodcarvers, tea makers, spice growers, and
+              gift-box curators — delivered straight to your hotel or resort room.
+            </p>
 
-                  <input
-                    type="email"
-                    placeholder="Email Address"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    style={inputStyle}
-                  />
-                  <input
-                    type="password"
-                    placeholder="Password (min 6 characters)"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    style={inputStyle}
-                  />
-
-                  {authTab === "register" && (
-                    <label
-                      style={{
-                        display: "flex",
-                        alignItems: "flex-start",
-                        gap: "8px",
-                        backgroundColor: "#fef9c3",
-                        border: "1px solid #fde047",
-                        padding: "10px",
-                        borderRadius: "8px",
-                        fontSize: "12.5px",
-                        color: "#713f12",
-                        cursor: "pointer",
-                      }}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={agreedOffPlatform}
-                        onChange={(e) => setAgreedOffPlatform(e.target.checked)}
-                        style={{ marginTop: "2px" }}
-                      />
-                      <span>
-                        I agree that CeylonMemo is not responsible or liable for any transactions,
-                        payments, or deliveries done outside the CeylonMemo platform.
-                      </span>
-                    </label>
-                  )}
-
-                  <button
-                    type="submit"
-                    disabled={authBusy}
-                    style={{
-                      padding: "11px",
-                      borderRadius: "10px",
-                      border: "none",
-                      backgroundColor: "#0f5278",
-                      color: "#ffffff",
-                      fontWeight: "bold",
-                      fontSize: "15px",
-                      cursor: "pointer",
-                    }}
-                  >
-                    {authBusy
-                      ? "Please wait..."
-                      : authTab === "login"
-                      ? `Sign In as ${selectedRole === "seller" ? "Seller" : "Buyer"}`
-                      : `Register as ${selectedRole === "seller" ? "Seller" : "Buyer"}`}
-                  </button>
-                </form>
-
-                {/* Social Sign Up / Login Buttons */}
-                <div style={{ marginTop: "16px", textAlign: "center" }}>
-                  <div style={{ fontSize: "12px", color: "#0284c7", marginBottom: "8px" }}>
-                    — Or continue with —
-                  </div>
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "8px" }}>
-                    <button
-                      type="button"
-                      disabled={authBusy}
-                      onClick={() => handleSocialLogin("google")}
-                      style={socialBtnStyle}
-                    >
-                      Google
-                    </button>
-                    <button
-                      type="button"
-                      disabled={authBusy}
-                      onClick={() => handleSocialLogin("facebook")}
-                      style={socialBtnStyle}
-                    >
-                      Facebook
-                    </button>
-                    <button
-                      type="button"
-                      disabled={authBusy}
-                      onClick={() => handleSocialLogin("twitter")}
-                      style={socialBtnStyle}
-                    >
-                      X
-                    </button>
-                  </div>
-                </div>
-              </>
-            ) : (
-              /* Admin Login Box */
-              <div>
-                <h3 style={{ marginTop: 0, color: "#0f5278" }}>Admin Portal Login</h3>
-                <form
-                  onSubmit={handleEmailAuth}
-                  style={{ display: "flex", flexDirection: "column", gap: "10px" }}
-                >
-                  <input
-                    type="email"
-                    placeholder="Admin Email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    style={inputStyle}
-                  />
-                  <input
-                    type="password"
-                    placeholder="Admin Password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    style={inputStyle}
-                  />
-                  <button
-                    type="submit"
-                    disabled={authBusy}
-                    style={{
-                      padding: "11px",
-                      borderRadius: "10px",
-                      border: "none",
-                      backgroundColor: "#0f5278",
-                      color: "#ffffff",
-                      fontWeight: "bold",
-                      cursor: "pointer",
-                    }}
-                  >
-                    {authBusy ? "Signing in..." : "Sign In as Admin"}
-                  </button>
-                </form>
-              </div>
-            )}
-
-            {authError && (
-              <p
-                style={{
-                  marginTop: "12px",
-                  padding: "10px",
-                  borderRadius: "8px",
-                  backgroundColor: "#fee2e2",
-                  color: "#991b1b",
-                  fontSize: "13px",
-                }}
-              >
-                {authError}
-              </p>
-            )}
-
-            {authSuccess && (
-              <p
-                style={{
-                  marginTop: "12px",
-                  padding: "10px",
-                  borderRadius: "8px",
-                  backgroundColor: "#dcfce7",
-                  color: "#166534",
-                  fontSize: "13px",
-                }}
-              >
-                {authSuccess}
-              </p>
-            )}
-
-            <div style={{ marginTop: "16px", textAlign: "center" }}>
+            <div style={{ display: "flex", justifyContent: "center", gap: "12px", flexWrap: "wrap" }}>
               <button
                 type="button"
-                onClick={() => {
-                  setIsAdminLogin(!isAdminLogin);
-                  setAuthError("");
-                  setAuthSuccess("");
-                }}
+                onClick={() => openAuth("register", "buyer")}
                 style={{
-                  background: "none",
+                  padding: "13px 22px",
+                  borderRadius: "10px",
                   border: "none",
-                  color: "#0284c7",
-                  textDecoration: "underline",
-                  fontSize: "12px",
+                  backgroundColor: "#fde047",
+                  color: "#0f5278",
+                  fontWeight: "bold",
+                  fontSize: "15px",
                   cursor: "pointer",
                 }}
               >
-                {isAdminLogin ? "Back to Buyer / Seller Login" : "Admin Access"}
+                Explore &amp; Order (Buyer)
+              </button>
+              <button
+                type="button"
+                onClick={() => openAuth("register", "seller")}
+                style={{
+                  padding: "13px 22px",
+                  borderRadius: "10px",
+                  border: "2px solid #e0f2fe",
+                  backgroundColor: "rgba(15, 82, 120, 0.55)",
+                  color: "#ffffff",
+                  fontWeight: "bold",
+                  fontSize: "15px",
+                  cursor: "pointer",
+                }}
+              >
+                Sell Your Crafts (Artisan)
               </button>
             </div>
           </div>
-        </div>
+        </section>
+
+        {/* Main Content Container */}
+        <main style={{ maxWidth: "860px", margin: "0 auto", padding: "28px 16px" }}>
+          {/* Off-Platform Liability Warning in Calm Yellow */}
+          <div
+            style={{
+              backgroundColor: "#fef9c3",
+              border: "1px solid #fde047",
+              borderRadius: "12px",
+              padding: "12px 16px",
+              fontSize: "13px",
+              color: "#713f12",
+              marginBottom: "28px",
+              lineHeight: "1.5",
+            }}
+          >
+            <strong>Platform Safety Notice:</strong> {OFF_PLATFORM_NOTICE}
+          </div>
+
+          {/* 3-Step How It Works */}
+          <h2 style={{ textAlign: "center", color: "#0f5278", marginBottom: "18px" }}>
+            How CeylonMemo Works
+          </h2>
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+              gap: "14px",
+              marginBottom: "32px",
+            }}
+          >
+            <div
+              style={{
+                backgroundColor: "#ffffff",
+                border: "1px solid #bae6fd",
+                borderRadius: "12px",
+                padding: "16px",
+              }}
+            >
+              <div style={{ fontWeight: "bold", color: "#0284c7", marginBottom: "6px" }}>
+                1. Verified Artisans Only
+              </div>
+              <p style={{ margin: 0, fontSize: "13.5px", lineHeight: "1.5", color: "#334155" }}>
+                Every seller and souvenir listing is reviewed and verified by CeylonMemo before
+                going live.
+              </p>
+            </div>
+
+            <div
+              style={{
+                backgroundColor: "#ffffff",
+                border: "1px solid #bae6fd",
+                borderRadius: "12px",
+                padding: "16px",
+              }}
+            >
+              <div style={{ fontWeight: "bold", color: "#0284c7", marginBottom: "6px" }}>
+                2. Order to Your Hotel
+              </div>
+              <p style={{ margin: 0, fontSize: "13.5px", lineHeight: "1.5", color: "#334155" }}>
+                Enter your Sri Lankan hotel or resort name and room number — no heavy luggage
+                carrying during your trip.
+              </p>
+            </div>
+
+            <div
+              style={{
+                backgroundColor: "#ffffff",
+                border: "1px solid #bae6fd",
+                borderRadius: "12px",
+                padding: "16px",
+              }}
+            >
+              <div style={{ fontWeight: "bold", color: "#0284c7", marginBottom: "6px" }}>
+                3. Live Delivery Tracking
+              </div>
+              <p style={{ margin: 0, fontSize: "13.5px", lineHeight: "1.5", color: "#334155" }}>
+                Track your order from artisan confirmation to hotel reception delivery right inside
+                your dashboard.
+              </p>
+            </div>
+          </div>
+
+          {/* Categories Showcase */}
+          <h3 style={{ color: "#0f5278", marginBottom: "12px" }}>Curated Sri Lankan Categories</h3>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginBottom: "30px" }}>
+            {CATEGORIES.map((cat) => (
+              <span
+                key={cat}
+                onClick={() => openAuth("login", "buyer")}
+                style={{
+                  backgroundColor: "#e0f2fe",
+                  border: "1px solid #7dd3fc",
+                  color: "#0f5278",
+                  padding: "6px 12px",
+                  borderRadius: "999px",
+                  fontSize: "13px",
+                  fontWeight: "bold",
+                  cursor: "pointer",
+                }}
+              >
+                {cat}
+              </span>
+            ))}
+          </div>
+
+          {/* Featured Verified Products Preview */}
+          {previewSouvenirs.length > 0 && (
+            <div style={{ marginBottom: "32px" }}>
+              <h3 style={{ color: "#0f5278", marginBottom: "12px" }}>
+                Featured Verified Treasures
+              </h3>
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
+                  gap: "14px",
+                }}
+              >
+                {previewSouvenirs.map((item) => (
+                  <div
+                    key={item.id}
+                    style={{
+                      backgroundColor: "#ffffff",
+                      border: "1px solid #bae6fd",
+                      borderRadius: "12px",
+                      padding: "14px",
+                    }}
+                  >
+                    <div style={{ fontSize: "11.5px", color: "#0284c7", fontWeight: "bold" }}>
+                      {item.category}
+                    </div>
+                    <h4 style={{ margin: "6px 0", color: "#0f5278" }}>{item.title}</h4>
+                    {item.image_urls?.[0] && (
+                      <img
+                        src={item.image_urls[0]}
+                        alt={item.title}
+                        style={{
+                          width: "100%",
+                          height: "150px",
+                          objectFit: "cover",
+                          borderRadius: "8px",
+                          marginBottom: "8px",
+                        }}
+                      />
+                    )}
+                    <div style={{ fontSize: "14px", fontWeight: "bold" }}>
+                      LKR {item.price.toLocaleString()}
+                    </div>
+                    <div style={{ fontSize: "12px", color: "#555", marginBottom: "10px" }}>
+                      By {item.artisan_name}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => openAuth("login", "buyer")}
+                      style={{
+                        width: "100%",
+                        padding: "8px",
+                        borderRadius: "8px",
+                        border: "none",
+                        backgroundColor: "#0f5278",
+                        color: "#ffffff",
+                        fontWeight: "bold",
+                        cursor: "pointer",
+                      }}
+                    >
+                      Sign In to Order
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </main>
+
+        {/* Footer */}
+        <footer
+          style={{
+            backgroundColor: "#0f5278",
+            color: "#e0f2fe",
+            textAlign: "center",
+            padding: "18px 16px",
+            fontSize: "12.5px",
+          }}
+        >
+          <div>CeylonMemo — Authentic Sri Lankan Souvenirs &amp; Hotel Delivery</div>
+          <div style={{ marginTop: "8px" }}>
+            <button
+              type="button"
+              onClick={() => {
+                setIsAdminLogin(true);
+                setAuthError("");
+                setAuthSuccess("");
+                setShowAuthModal(true);
+              }}
+              style={{
+                background: "none",
+                border: "none",
+                color: "#fde047",
+                textDecoration: "underline",
+                fontSize: "12px",
+                cursor: "pointer",
+              }}
+            >
+              Admin Portal
+            </button>
+          </div>
+        </footer>
+
+        {/* =============================================================== */}
+        {/* REGISTER / LOGIN POPUP MODAL                                    */}
+        {/* =============================================================== */}
+        {showAuthModal && (
+          <div
+            style={{
+              position: "fixed",
+              inset: 0,
+              backgroundColor: "rgba(12, 59, 87, 0.65)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              padding: "16px",
+              zIndex: 50,
+              overflowY: "auto",
+            }}
+          >
+            <div
+              style={{
+                width: "100%",
+                maxWidth: "460px",
+                backgroundColor: "#ffffff",
+                borderRadius: "16px",
+                boxShadow: "0 16px 40px rgba(0, 0, 0, 0.3)",
+                border: "2px solid #bae6fd",
+                overflow: "hidden",
+                margin: "auto",
+              }}
+            >
+              {/* Modal Header */}
+              <div
+                style={{
+                  background: "linear-gradient(135deg, #0f5278 0%, #0284c7 100%)",
+                  color: "#ffffff",
+                  padding: "16px 20px",
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                }}
+              >
+                <div>
+                  <div style={{ fontWeight: "bold", fontSize: "18px" }}>CeylonMemo</div>
+                  <div style={{ fontSize: "12px", color: "#e0f2fe" }}>
+                    {isAdminLogin
+                      ? "Admin Verification Portal"
+                      : authTab === "login"
+                      ? "Welcome Back"
+                      : "Create Your Account"}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowAuthModal(false)}
+                  style={{
+                    backgroundColor: "#fef9c3",
+                    color: "#0f5278",
+                    border: "none",
+                    borderRadius: "8px",
+                    padding: "6px 10px",
+                    fontWeight: "bold",
+                    cursor: "pointer",
+                  }}
+                >
+                  ✕
+                </button>
+              </div>
+
+              <div style={{ padding: "18px 20px" }}>
+                {/* Off-Platform Liability Warning in Calm Yellow */}
+                <div
+                  style={{
+                    backgroundColor: "#fef9c3",
+                    border: "1px solid #fde047",
+                    borderRadius: "10px",
+                    padding: "9px 12px",
+                    fontSize: "12px",
+                    color: "#713f12",
+                    marginBottom: "14px",
+                    lineHeight: "1.45",
+                  }}
+                >
+                  <strong>Disclaimer:</strong> {OFF_PLATFORM_NOTICE}
+                </div>
+
+                {!isAdminLogin ? (
+                  <>
+                    {/* Login vs Register Switch */}
+                    <div
+                      style={{
+                        display: "grid",
+                        gridTemplateColumns: "1fr 1fr",
+                        gap: "8px",
+                        backgroundColor: "#e0f2fe",
+                        padding: "4px",
+                        borderRadius: "10px",
+                        marginBottom: "12px",
+                      }}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAuthTab("login");
+                          setAuthError("");
+                          setAuthSuccess("");
+                        }}
+                        style={{
+                          padding: "8px",
+                          borderRadius: "8px",
+                          border: "none",
+                          cursor: "pointer",
+                          fontWeight: "bold",
+                          backgroundColor: authTab === "login" ? "#0f5278" : "transparent",
+                          color: authTab === "login" ? "#ffffff" : "#0f5278",
+                        }}
+                      >
+                        Login
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAuthTab("register");
+                          setAuthError("");
+                          setAuthSuccess("");
+                        }}
+                        style={{
+                          padding: "8px",
+                          borderRadius: "8px",
+                          border: "none",
+                          cursor: "pointer",
+                          fontWeight: "bold",
+                          backgroundColor: authTab === "register" ? "#0f5278" : "transparent",
+                          color: authTab === "register" ? "#ffffff" : "#0f5278",
+                        }}
+                      >
+                        Register
+                      </button>
+                    </div>
+
+                    {/* Role Selection: Buyer vs Seller */}
+                    <div style={{ marginBottom: "12px" }}>
+                      <div
+                        style={{
+                          fontSize: "12px",
+                          fontWeight: "bold",
+                          color: "#0f5278",
+                          marginBottom: "6px",
+                        }}
+                      >
+                        I am a:
+                      </div>
+                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedRole("buyer")}
+                          style={{
+                            padding: "9px",
+                            borderRadius: "10px",
+                            cursor: "pointer",
+                            fontWeight: "bold",
+                            border:
+                              selectedRole === "buyer" ? "2px solid #0f5278" : "1px solid #bae6fd",
+                            backgroundColor: selectedRole === "buyer" ? "#fef08a" : "#f0f9ff",
+                            color: "#0f5278",
+                          }}
+                        >
+                          Buyer (Tourist)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedRole("seller")}
+                          style={{
+                            padding: "9px",
+                            borderRadius: "10px",
+                            cursor: "pointer",
+                            fontWeight: "bold",
+                            border:
+                              selectedRole === "seller" ? "2px solid #0f5278" : "1px solid #bae6fd",
+                            backgroundColor: selectedRole === "seller" ? "#fef08a" : "#f0f9ff",
+                            color: "#0f5278",
+                          }}
+                        >
+                          Seller (Artisan)
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Email & Password Form */}
+                    <form
+                      onSubmit={handleEmailAuth}
+                      style={{ display: "flex", flexDirection: "column", gap: "9px" }}
+                    >
+                      {authTab === "register" && (
+                        <>
+                          <input
+                            type="text"
+                            placeholder="Full Name"
+                            value={fullName}
+                            onChange={(e) => setFullName(e.target.value)}
+                            style={inputStyle}
+                          />
+                          {selectedRole === "seller" && (
+                            <input
+                              type="text"
+                              placeholder="Artisan / Shop Name"
+                              value={shopName}
+                              onChange={(e) => setShopName(e.target.value)}
+                              style={inputStyle}
+                            />
+                          )}
+                          <input
+                            type="text"
+                            placeholder="WhatsApp / Phone Number"
+                            value={phone}
+                            onChange={(e) => setPhone(e.target.value)}
+                            style={inputStyle}
+                          />
+                          {selectedRole === "seller" && (
+                            <input
+                              type="text"
+                              placeholder="City / Town (e.g. Kandy, Galle)"
+                              value={city}
+                              onChange={(e) => setCity(e.target.value)}
+                              style={inputStyle}
+                            />
+                          )}
+                        </>
+                      )}
+
+                      <input
+                        type="email"
+                        placeholder="Email Address"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        style={inputStyle}
+                      />
+                      <input
+                        type="password"
+                        placeholder="Password (min 6 characters)"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        style={inputStyle}
+                      />
+
+                      {authTab === "register" && (
+                        <label
+                          style={{
+                            display: "flex",
+                            alignItems: "flex-start",
+                            gap: "8px",
+                            backgroundColor: "#fef9c3",
+                            border: "1px solid #fde047",
+                            padding: "9px",
+                            borderRadius: "8px",
+                            fontSize: "12px",
+                            color: "#713f12",
+                            cursor: "pointer",
+                          }}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={agreedOffPlatform}
+                            onChange={(e) => setAgreedOffPlatform(e.target.checked)}
+                            style={{ marginTop: "2px" }}
+                          />
+                          <span>
+                            I agree that CeylonMemo is not responsible or liable for any
+                            transactions, payments, or deliveries done outside the CeylonMemo
+                            platform.
+                          </span>
+                        </label>
+                      )}
+
+                      <button
+                        type="submit"
+                        disabled={authBusy}
+                        style={{
+                          padding: "11px",
+                          borderRadius: "10px",
+                          border: "none",
+                          backgroundColor: "#0f5278",
+                          color: "#ffffff",
+                          fontWeight: "bold",
+                          fontSize: "14.5px",
+                          cursor: "pointer",
+                        }}
+                      >
+                        {authBusy
+                          ? "Please wait..."
+                          : authTab === "login"
+                          ? `Sign In as ${selectedRole === "seller" ? "Seller" : "Buyer"}`
+                          : `Register as ${selectedRole === "seller" ? "Seller" : "Buyer"}`}
+                      </button>
+                    </form>
+
+                    {/* Social Sign Up / Login Buttons */}
+                    <div style={{ marginTop: "14px", textAlign: "center" }}>
+                      <div style={{ fontSize: "12px", color: "#0284c7", marginBottom: "8px" }}>
+                        — Or continue with —
+                      </div>
+                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "8px" }}>
+                        <button
+                          type="button"
+                          disabled={authBusy}
+                          onClick={() => handleSocialLogin("google")}
+                          style={socialBtnStyle}
+                        >
+                          Google
+                        </button>
+                        <button
+                          type="button"
+                          disabled={authBusy}
+                          onClick={() => handleSocialLogin("facebook")}
+                          style={socialBtnStyle}
+                        >
+                          Facebook
+                        </button>
+                        <button
+                          type="button"
+                          disabled={authBusy}
+                          onClick={() => handleSocialLogin("twitter")}
+                          style={socialBtnStyle}
+                        >
+                          X
+                        </button>
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <form
+                    onSubmit={handleEmailAuth}
+                    style={{ display: "flex", flexDirection: "column", gap: "10px" }}
+                  >
+                    <input
+                      type="email"
+                      placeholder="Admin Email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      style={inputStyle}
+                    />
+                    <input
+                      type="password"
+                      placeholder="Admin Password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      style={inputStyle}
+                    />
+                    <button
+                      type="submit"
+                      disabled={authBusy}
+                      style={{
+                        padding: "11px",
+                        borderRadius: "10px",
+                        border: "none",
+                        backgroundColor: "#0f5278",
+                        color: "#ffffff",
+                        fontWeight: "bold",
+                        cursor: "pointer",
+                      }}
+                    >
+                      {authBusy ? "Signing in..." : "Sign In as Admin"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setIsAdminLogin(false)}
+                      style={{
+                        background: "none",
+                        border: "none",
+                        color: "#0284c7",
+                        textDecoration: "underline",
+                        fontSize: "12px",
+                        cursor: "pointer",
+                      }}
+                    >
+                      Back to Buyer / Seller Login
+                    </button>
+                  </form>
+                )}
+
+                {authError && (
+                  <p
+                    style={{
+                      marginTop: "10px",
+                      padding: "9px",
+                      borderRadius: "8px",
+                      backgroundColor: "#fee2e2",
+                      color: "#991b1b",
+                      fontSize: "12.5px",
+                    }}
+                  >
+                    {authError}
+                  </p>
+                )}
+
+                {authSuccess && (
+                  <p
+                    style={{
+                      marginTop: "10px",
+                      padding: "9px",
+                      borderRadius: "8px",
+                      backgroundColor: "#dcfce7",
+                      color: "#166534",
+                      fontSize: "12.5px",
+                    }}
+                  >
+                    {authSuccess}
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     );
   }
