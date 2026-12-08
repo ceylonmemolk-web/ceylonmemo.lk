@@ -16,8 +16,22 @@ const CATEGORIES = [
   "Curated Gift Boxes",
 ];
 
+const OFF_PLATFORM_NOTICE =
+  "Important Notice: CeylonMemo does not take any responsibility or liability for transactions, payments, or deliveries conducted outside the CeylonMemo platform.";
+
+interface Profile {
+  id: string;
+  role: "buyer" | "seller" | "admin";
+  full_name: string;
+  shop_name: string;
+  phone: string;
+  city: string;
+  agreed_off_platform: boolean;
+}
+
 interface Souvenir {
   id: string;
+  seller_id: string | null;
   title: string;
   category: string;
   price: number;
@@ -34,6 +48,8 @@ interface Souvenir {
 interface Order {
   id: string;
   souvenir_id: string | null;
+  buyer_id: string | null;
+  seller_id: string | null;
   item_title: string;
   artisan_name: string;
   unit_price: number;
@@ -49,19 +65,33 @@ interface Order {
 }
 
 export default function App() {
-  const [role, setRole] = useState<"buyer" | "seller" | "admin">("buyer");
   const [souvenirs, setSouvenirs] = useState<Souvenir[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string>("All");
 
-  // Admin Auth States
-  const [adminSession, setAdminSession] = useState<Session | null>(null);
-  const [adminEmail, setAdminEmail] = useState("");
-  const [adminPassword, setAdminPassword] = useState("");
-  const [authMsg, setAuthMsg] = useState("");
-  const [loggingIn, setLoggingIn] = useState(false);
+  // Auth & Profile States
+  const [session, setSession] = useState<Session | null>(null);
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [profileLoading, setProfileLoading] = useState(false);
 
-  // Seller Form States
+  // Pre-login Screen States
+  const [authTab, setAuthTab] = useState<"login" | "register">("login");
+  const [selectedRole, setSelectedRole] = useState<"buyer" | "seller">("buyer");
+  const [isAdminLogin, setIsAdminLogin] = useState(false);
+
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [fullName, setFullName] = useState("");
+  const [shopName, setShopName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [city, setCity] = useState("");
+  const [agreedOffPlatform, setAgreedOffPlatform] = useState(false);
+
+  const [authError, setAuthError] = useState("");
+  const [authSuccess, setAuthSuccess] = useState("");
+  const [authBusy, setAuthBusy] = useState(false);
+
+  // Seller Product Form States
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState(CATEGORIES[0]);
   const [price, setPrice] = useState("");
@@ -108,55 +138,281 @@ export default function App() {
     }
   }
 
+  async function syncUserProfile(currentSession: Session) {
+    setProfileLoading(true);
+    try {
+      const user = currentSession.user;
+      const { data: existing } = await supabase
+        .from("profiles")
+        .select("*")
+        .eq("id", user.id)
+        .maybeSingle();
+
+      if (existing) {
+        const p = existing as Profile;
+        setProfile(p);
+        if (p.shop_name) setArtisanName(p.shop_name);
+        if (p.city) setOriginCity(p.city);
+        if (p.full_name) setTouristName(p.full_name);
+        if (p.phone) setTouristContact(p.phone);
+        return;
+      }
+
+      // If user registered via Email confirmation link, metadata holds their role & agreement
+      const meta = user.user_metadata || {};
+      if (meta.role && meta.agreed_off_platform) {
+        const newProfile: Profile = {
+          id: user.id,
+          role: meta.role === "seller" ? "seller" : "buyer",
+          full_name: meta.full_name || "",
+          shop_name: meta.shop_name || "",
+          phone: meta.phone || "",
+          city: meta.city || "",
+          agreed_off_platform: true,
+        };
+
+        const { error: insertErr } = await supabase.from("profiles").insert([newProfile]);
+        if (!insertErr) {
+          setProfile(newProfile);
+          if (newProfile.shop_name) setArtisanName(newProfile.shop_name);
+          if (newProfile.city) setOriginCity(newProfile.city);
+          if (newProfile.full_name) setTouristName(newProfile.full_name);
+          if (newProfile.phone) setTouristContact(newProfile.phone);
+          return;
+        }
+      }
+
+      // Otherwise (e.g. first-time Google/FB/X login), prompt user to complete profile
+      setFullName(meta.full_name || meta.name || "");
+      setProfile(null);
+    } finally {
+      setProfileLoading(false);
+    }
+  }
+
   useEffect(() => {
     loadSouvenirs();
     loadOrders();
 
     supabase.auth.getSession().then(({ data }) => {
-      setAdminSession(data.session);
+      setSession(data.session);
+      if (data.session) {
+        syncUserProfile(data.session);
+      }
     });
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
-      setAdminSession(session);
+    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      setSession(nextSession);
+      if (nextSession) {
+        syncUserProfile(nextSession);
+        loadSouvenirs();
+        loadOrders();
+      } else {
+        setProfile(null);
+      }
     });
 
     return () => subscription.unsubscribe();
   }, []);
 
-  async function handleAdminLogin(e: React.FormEvent) {
+  async function handleEmailAuth(e: React.FormEvent) {
     e.preventDefault();
-    setAuthMsg("");
+    setAuthError("");
+    setAuthSuccess("");
 
-    if (!adminEmail.trim() || !adminPassword) {
-      setAuthMsg("Please enter both Admin email and password.");
+    if (!email.trim() || !password) {
+      setAuthError("Please enter your Email and Password.");
       return;
     }
 
-    setLoggingIn(true);
+    setAuthBusy(true);
     try {
-      const { error } = await supabase.auth.signInWithPassword({
-        email: adminEmail.trim(),
-        password: adminPassword,
-      });
+      if (isAdminLogin) {
+        const { data, error } = await supabase.auth.signInWithPassword({
+          email: email.trim(),
+          password,
+        });
+        if (error) {
+          setAuthError("Admin login failed: " + error.message);
+        } else if (data.user) {
+          // Ensure admin profile exists
+          await supabase.from("profiles").upsert([
+            {
+              id: data.user.id,
+              role: "admin",
+              full_name: "CeylonMemo Admin",
+              agreed_off_platform: true,
+            },
+          ]);
+          setPassword("");
+        }
+        return;
+      }
 
-      if (error) {
-        setAuthMsg("Login failed: " + error.message);
+      if (authTab === "register") {
+        if (!fullName.trim() || !phone.trim()) {
+          setAuthError("Please enter your Full Name and WhatsApp / Phone number.");
+          return;
+        }
+        if (selectedRole === "seller" && !shopName.trim()) {
+          setAuthError("Please enter your Artisan / Shop Name.");
+          return;
+        }
+        if (!agreedOffPlatform) {
+          setAuthError(
+            "You must agree that CeylonMemo is not responsible for transactions outside the platform."
+          );
+          return;
+        }
+
+        const { data, error } = await supabase.auth.signUp({
+          email: email.trim(),
+          password,
+          options: {
+            emailRedirectTo: window.location.origin,
+            data: {
+              role: selectedRole,
+              full_name: fullName.trim(),
+              shop_name: selectedRole === "seller" ? shopName.trim() : "",
+              phone: phone.trim(),
+              city: city.trim(),
+              agreed_off_platform: true,
+            },
+          },
+        });
+
+        if (error) {
+          setAuthError("Registration failed: " + error.message);
+          return;
+        }
+
+        if (data.user && data.session) {
+          await supabase.from("profiles").upsert([
+            {
+              id: data.user.id,
+              role: selectedRole,
+              full_name: fullName.trim(),
+              shop_name: selectedRole === "seller" ? shopName.trim() : "",
+              phone: phone.trim(),
+              city: city.trim(),
+              agreed_off_platform: true,
+            },
+          ]);
+        } else {
+          setAuthSuccess(
+            "Registration successful! A verification email has been sent to your inbox. Please verify your email before logging in."
+          );
+          setPassword("");
+          setAuthTab("login");
+        }
       } else {
-        setAdminPassword("");
-        setAuthMsg("");
-        loadSouvenirs();
-        loadOrders();
+        const { data, error } = await supabase.auth.signInWithPassword({
+          email: email.trim(),
+          password,
+        });
+
+        if (error) {
+          setAuthError("Login failed: " + error.message);
+          return;
+        }
+
+        if (data.user) {
+          const { data: prof } = await supabase
+            .from("profiles")
+            .select("role")
+            .eq("id", data.user.id)
+            .maybeSingle();
+
+          if (prof && prof.role !== "admin" && prof.role !== selectedRole) {
+            await supabase.auth.signOut();
+            setAuthError(
+              `This account is registered as a ${prof.role.toUpperCase()}. Please select "${
+                prof.role === "seller" ? "Seller (Artisan)" : "Buyer (Tourist)"
+              }" above and sign in again.`
+            );
+            return;
+          }
+          setPassword("");
+        }
       }
     } finally {
-      setLoggingIn(false);
+      setAuthBusy(false);
     }
   }
 
-  async function handleAdminLogout() {
+  async function handleSocialLogin(provider: "google" | "facebook" | "twitter") {
+    setAuthError("");
+    setAuthSuccess("");
+    setAuthBusy(true);
+    try {
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider,
+        options: {
+          redirectTo: window.location.origin,
+        },
+      });
+      if (error) {
+        setAuthError(`Social sign-in failed: ${error.message}`);
+      }
+    } finally {
+      setAuthBusy(false);
+    }
+  }
+
+  async function handleCompleteSocialProfile(e: React.FormEvent) {
+    e.preventDefault();
+    setAuthError("");
+
+    if (!session?.user) return;
+    if (!fullName.trim() || !phone.trim()) {
+      setAuthError("Please enter your Full Name and WhatsApp / Phone number.");
+      return;
+    }
+    if (selectedRole === "seller" && !shopName.trim()) {
+      setAuthError("Please enter your Artisan / Shop Name.");
+      return;
+    }
+    if (!agreedOffPlatform) {
+      setAuthError(
+        "Please check the box to agree that CeylonMemo is not responsible for off-platform transactions."
+      );
+      return;
+    }
+
+    setAuthBusy(true);
+    try {
+      const newProfile: Profile = {
+        id: session.user.id,
+        role: selectedRole,
+        full_name: fullName.trim(),
+        shop_name: selectedRole === "seller" ? shopName.trim() : "",
+        phone: phone.trim(),
+        city: city.trim(),
+        agreed_off_platform: true,
+      };
+
+      const { error } = await supabase.from("profiles").upsert([newProfile]);
+      if (error) {
+        setAuthError("Could not save profile: " + error.message);
+      } else {
+        setProfile(newProfile);
+        if (newProfile.shop_name) setArtisanName(newProfile.shop_name);
+        if (newProfile.city) setOriginCity(newProfile.city);
+        if (newProfile.full_name) setTouristName(newProfile.full_name);
+        if (newProfile.phone) setTouristContact(newProfile.phone);
+      }
+    } finally {
+      setAuthBusy(false);
+    }
+  }
+
+  async function handleLogout() {
     await supabase.auth.signOut();
-    setAuthMsg("");
+    setProfile(null);
+    setAuthError("");
+    setAuthSuccess("");
   }
 
   async function uploadMediaFile(file: File, prefix: string): Promise<string> {
@@ -198,10 +454,13 @@ export default function App() {
     e.preventDefault();
     setStatusMsg("");
 
+    if (!session?.user) return;
+
     const numericPrice = parseFloat(price);
     const numericStock = parseInt(stockQty, 10) || 1;
+    const finalShopName = (artisanName || profile?.shop_name || "").trim();
 
-    if (!title.trim() || !artisanName.trim() || isNaN(numericPrice)) {
+    if (!title.trim() || !finalShopName || isNaN(numericPrice)) {
       setStatusMsg("Please fill in Title, Price, and Artisan/Shop Name.");
       return;
     }
@@ -225,11 +484,12 @@ export default function App() {
 
       const { error } = await supabase.from("souvenirs").insert([
         {
+          seller_id: session.user.id,
           title: title.trim(),
           category,
           price: numericPrice,
           stock_qty: numericStock,
-          artisan_name: artisanName.trim(),
+          artisan_name: finalShopName,
           origin_city: originCity.trim(),
           description: description.trim(),
           image_urls: uploadedImageUrls,
@@ -245,8 +505,6 @@ export default function App() {
         setTitle("");
         setPrice("");
         setStockQty("5");
-        setArtisanName("");
-        setOriginCity("");
         setDescription("");
         setImageFiles(null);
         setVideoFile(null);
@@ -280,7 +538,7 @@ export default function App() {
 
   async function handlePlaceOrder(e: React.FormEvent) {
     e.preventDefault();
-    if (!orderingItem) return;
+    if (!orderingItem || !session?.user) return;
 
     const qty = Math.max(1, parseInt(orderQty, 10) || 1);
     if (!touristName.trim() || !touristContact.trim() || !hotelName.trim()) {
@@ -296,6 +554,8 @@ export default function App() {
       const { error } = await supabase.from("orders").insert([
         {
           souvenir_id: orderingItem.id,
+          buyer_id: session.user.id,
+          seller_id: orderingItem.seller_id,
           item_title: orderingItem.title,
           artisan_name: orderingItem.artisan_name,
           unit_price: orderingItem.price,
@@ -316,8 +576,6 @@ export default function App() {
         setOrderStatusMsg(
           `Hotel delivery order placed for ${hotelName.trim()}! Total: LKR ${totalPrice.toLocaleString()}`
         );
-        setTouristName("");
-        setTouristContact("");
         setHotelName("");
         setRoomNumber("");
         setOrderQty("1");
@@ -340,24 +598,616 @@ export default function App() {
     }
   }
 
+  // =========================================================================
+  // 1. PRE-LOGIN / REGISTRATION INTERFACE (Nature Blue, Calm Yellow, Sky Blue)
+  // =========================================================================
+  if (!session) {
+    return (
+      <div
+        style={{
+          minHeight: "100vh",
+          background: "linear-gradient(160deg, #0f5278 0%, #38bdf8 55%, #fef9c3 100%)",
+          padding: "24px 16px",
+          fontFamily: "sans-serif",
+          color: "#0c3b57",
+        }}
+      >
+        <div
+          style={{
+            maxWidth: "480px",
+            margin: "0 auto",
+            backgroundColor: "#ffffff",
+            borderRadius: "16px",
+            boxShadow: "0 12px 30px rgba(15, 82, 120, 0.22)",
+            border: "2px solid #bae6fd",
+            overflow: "hidden",
+          }}
+        >
+          {/* Nature Blue + Sky Blue Header */}
+          <div
+            style={{
+              background: "linear-gradient(135deg, #0f5278 0%, #0284c7 100%)",
+              color: "#ffffff",
+              padding: "22px 20px",
+              textAlign: "center",
+            }}
+          >
+            <h1 style={{ margin: "0 0 6px", fontSize: "26px", letterSpacing: "0.5px" }}>
+              CeylonMemo
+            </h1>
+            <p style={{ margin: 0, fontSize: "13px", color: "#e0f2fe" }}>
+              Authentic Sri Lankan Artisan Marketplace &amp; Hotel Delivery
+            </p>
+          </div>
+
+          <div style={{ padding: "20px" }}>
+            {/* Off-Platform Liability Warning in Calm Yellow */}
+            <div
+              style={{
+                backgroundColor: "#fef9c3",
+                border: "1px solid #fde047",
+                borderRadius: "10px",
+                padding: "10px 12px",
+                fontSize: "12.5px",
+                color: "#713f12",
+                marginBottom: "16px",
+                lineHeight: "1.45",
+              }}
+            >
+              <strong>Disclaimer:</strong> {OFF_PLATFORM_NOTICE}
+            </div>
+
+            {!isAdminLogin ? (
+              <>
+                {/* Login vs Register Switch */}
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "1fr 1fr",
+                    gap: "8px",
+                    backgroundColor: "#e0f2fe",
+                    padding: "4px",
+                    borderRadius: "10px",
+                    marginBottom: "14px",
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthTab("login");
+                      setAuthError("");
+                      setAuthSuccess("");
+                    }}
+                    style={{
+                      padding: "9px",
+                      borderRadius: "8px",
+                      border: "none",
+                      cursor: "pointer",
+                      fontWeight: "bold",
+                      backgroundColor: authTab === "login" ? "#0f5278" : "transparent",
+                      color: authTab === "login" ? "#ffffff" : "#0f5278",
+                    }}
+                  >
+                    Login
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthTab("register");
+                      setAuthError("");
+                      setAuthSuccess("");
+                    }}
+                    style={{
+                      padding: "9px",
+                      borderRadius: "8px",
+                      border: "none",
+                      cursor: "pointer",
+                      fontWeight: "bold",
+                      backgroundColor: authTab === "register" ? "#0f5278" : "transparent",
+                      color: authTab === "register" ? "#ffffff" : "#0f5278",
+                    }}
+                  >
+                    Register
+                  </button>
+                </div>
+
+                {/* Role Selection: Buyer vs Seller (for both Login & Register) */}
+                <div style={{ marginBottom: "14px" }}>
+                  <div
+                    style={{
+                      fontSize: "12px",
+                      fontWeight: "bold",
+                      color: "#0f5278",
+                      marginBottom: "6px",
+                    }}
+                  >
+                    Select Account Type:
+                  </div>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedRole("buyer")}
+                      style={{
+                        padding: "10px",
+                        borderRadius: "10px",
+                        cursor: "pointer",
+                        fontWeight: "bold",
+                        border: selectedRole === "buyer" ? "2px solid #0f5278" : "1px solid #bae6fd",
+                        backgroundColor: selectedRole === "buyer" ? "#fef08a" : "#f0f9ff",
+                        color: "#0f5278",
+                      }}
+                    >
+                      Buyer (Tourist)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedRole("seller")}
+                      style={{
+                        padding: "10px",
+                        borderRadius: "10px",
+                        cursor: "pointer",
+                        fontWeight: "bold",
+                        border: selectedRole === "seller" ? "2px solid #0f5278" : "1px solid #bae6fd",
+                        backgroundColor: selectedRole === "seller" ? "#fef08a" : "#f0f9ff",
+                        color: "#0f5278",
+                      }}
+                    >
+                      Seller (Artisan)
+                    </button>
+                  </div>
+                </div>
+
+                {/* Email & Password Form */}
+                <form
+                  onSubmit={handleEmailAuth}
+                  style={{ display: "flex", flexDirection: "column", gap: "10px" }}
+                >
+                  {authTab === "register" && (
+                    <>
+                      <input
+                        type="text"
+                        placeholder="Full Name"
+                        value={fullName}
+                        onChange={(e) => setFullName(e.target.value)}
+                        style={inputStyle}
+                      />
+                      {selectedRole === "seller" && (
+                        <input
+                          type="text"
+                          placeholder="Artisan / Shop Name"
+                          value={shopName}
+                          onChange={(e) => setShopName(e.target.value)}
+                          style={inputStyle}
+                        />
+                      )}
+                      <input
+                        type="text"
+                        placeholder="WhatsApp / Phone Number"
+                        value={phone}
+                        onChange={(e) => setPhone(e.target.value)}
+                        style={inputStyle}
+                      />
+                      {selectedRole === "seller" && (
+                        <input
+                          type="text"
+                          placeholder="City / Town (e.g. Kandy, Galle)"
+                          value={city}
+                          onChange={(e) => setCity(e.target.value)}
+                          style={inputStyle}
+                        />
+                      )}
+                    </>
+                  )}
+
+                  <input
+                    type="email"
+                    placeholder="Email Address"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    style={inputStyle}
+                  />
+                  <input
+                    type="password"
+                    placeholder="Password (min 6 characters)"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    style={inputStyle}
+                  />
+
+                  {authTab === "register" && (
+                    <label
+                      style={{
+                        display: "flex",
+                        alignItems: "flex-start",
+                        gap: "8px",
+                        backgroundColor: "#fef9c3",
+                        border: "1px solid #fde047",
+                        padding: "10px",
+                        borderRadius: "8px",
+                        fontSize: "12.5px",
+                        color: "#713f12",
+                        cursor: "pointer",
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={agreedOffPlatform}
+                        onChange={(e) => setAgreedOffPlatform(e.target.checked)}
+                        style={{ marginTop: "2px" }}
+                      />
+                      <span>
+                        I agree that CeylonMemo is not responsible or liable for any transactions,
+                        payments, or deliveries done outside the CeylonMemo platform.
+                      </span>
+                    </label>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={authBusy}
+                    style={{
+                      padding: "11px",
+                      borderRadius: "10px",
+                      border: "none",
+                      backgroundColor: "#0f5278",
+                      color: "#ffffff",
+                      fontWeight: "bold",
+                      fontSize: "15px",
+                      cursor: "pointer",
+                    }}
+                  >
+                    {authBusy
+                      ? "Please wait..."
+                      : authTab === "login"
+                      ? `Sign In as ${selectedRole === "seller" ? "Seller" : "Buyer"}`
+                      : `Register as ${selectedRole === "seller" ? "Seller" : "Buyer"}`}
+                  </button>
+                </form>
+
+                {/* Social Sign Up / Login Buttons */}
+                <div style={{ marginTop: "16px", textAlign: "center" }}>
+                  <div style={{ fontSize: "12px", color: "#0284c7", marginBottom: "8px" }}>
+                    — Or continue with —
+                  </div>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "8px" }}>
+                    <button
+                      type="button"
+                      disabled={authBusy}
+                      onClick={() => handleSocialLogin("google")}
+                      style={socialBtnStyle}
+                    >
+                      Google
+                    </button>
+                    <button
+                      type="button"
+                      disabled={authBusy}
+                      onClick={() => handleSocialLogin("facebook")}
+                      style={socialBtnStyle}
+                    >
+                      Facebook
+                    </button>
+                    <button
+                      type="button"
+                      disabled={authBusy}
+                      onClick={() => handleSocialLogin("twitter")}
+                      style={socialBtnStyle}
+                    >
+                      X
+                    </button>
+                  </div>
+                </div>
+              </>
+            ) : (
+              /* Admin Login Box */
+              <div>
+                <h3 style={{ marginTop: 0, color: "#0f5278" }}>Admin Portal Login</h3>
+                <form
+                  onSubmit={handleEmailAuth}
+                  style={{ display: "flex", flexDirection: "column", gap: "10px" }}
+                >
+                  <input
+                    type="email"
+                    placeholder="Admin Email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    style={inputStyle}
+                  />
+                  <input
+                    type="password"
+                    placeholder="Admin Password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    style={inputStyle}
+                  />
+                  <button
+                    type="submit"
+                    disabled={authBusy}
+                    style={{
+                      padding: "11px",
+                      borderRadius: "10px",
+                      border: "none",
+                      backgroundColor: "#0f5278",
+                      color: "#ffffff",
+                      fontWeight: "bold",
+                      cursor: "pointer",
+                    }}
+                  >
+                    {authBusy ? "Signing in..." : "Sign In as Admin"}
+                  </button>
+                </form>
+              </div>
+            )}
+
+            {authError && (
+              <p
+                style={{
+                  marginTop: "12px",
+                  padding: "10px",
+                  borderRadius: "8px",
+                  backgroundColor: "#fee2e2",
+                  color: "#991b1b",
+                  fontSize: "13px",
+                }}
+              >
+                {authError}
+              </p>
+            )}
+
+            {authSuccess && (
+              <p
+                style={{
+                  marginTop: "12px",
+                  padding: "10px",
+                  borderRadius: "8px",
+                  backgroundColor: "#dcfce7",
+                  color: "#166534",
+                  fontSize: "13px",
+                }}
+              >
+                {authSuccess}
+              </p>
+            )}
+
+            <div style={{ marginTop: "16px", textAlign: "center" }}>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsAdminLogin(!isAdminLogin);
+                  setAuthError("");
+                  setAuthSuccess("");
+                }}
+                style={{
+                  background: "none",
+                  border: "none",
+                  color: "#0284c7",
+                  textDecoration: "underline",
+                  fontSize: "12px",
+                  cursor: "pointer",
+                }}
+              >
+                {isAdminLogin ? "Back to Buyer / Seller Login" : "Admin Access"}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // =========================================================================
+  // 2. COMPLETE SOCIAL PROFILE SCREEN (For first-time Google / FB / X signups)
+  // =========================================================================
+  if (profileLoading) {
+    return (
+      <div style={{ padding: "40px", textAlign: "center", fontFamily: "sans-serif", color: "#0f5278" }}>
+        Loading your CeylonMemo profile...
+      </div>
+    );
+  }
+
+  if (!profile) {
+    return (
+      <div
+        style={{
+          minHeight: "100vh",
+          background: "linear-gradient(160deg, #0f5278 0%, #38bdf8 55%, #fef9c3 100%)",
+          padding: "24px 16px",
+          fontFamily: "sans-serif",
+          color: "#0c3b57",
+        }}
+      >
+        <div
+          style={{
+            maxWidth: "460px",
+            margin: "0 auto",
+            backgroundColor: "#ffffff",
+            borderRadius: "16px",
+            padding: "20px",
+            border: "2px solid #bae6fd",
+          }}
+        >
+          <h3 style={{ marginTop: 0, color: "#0f5278" }}>Complete Your CeylonMemo Profile</h3>
+          <p style={{ fontSize: "13px", color: "#555" }}>
+            Signed in as <strong>{session.user.email}</strong>. Choose your role and accept the
+            platform notice to continue.
+          </p>
+
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px", marginBottom: "12px" }}>
+            <button
+              type="button"
+              onClick={() => setSelectedRole("buyer")}
+              style={{
+                padding: "10px",
+                borderRadius: "10px",
+                fontWeight: "bold",
+                border: selectedRole === "buyer" ? "2px solid #0f5278" : "1px solid #bae6fd",
+                backgroundColor: selectedRole === "buyer" ? "#fef08a" : "#f0f9ff",
+                color: "#0f5278",
+              }}
+            >
+              Buyer (Tourist)
+            </button>
+            <button
+              type="button"
+              onClick={() => setSelectedRole("seller")}
+              style={{
+                padding: "10px",
+                borderRadius: "10px",
+                fontWeight: "bold",
+                border: selectedRole === "seller" ? "2px solid #0f5278" : "1px solid #bae6fd",
+                backgroundColor: selectedRole === "seller" ? "#fef08a" : "#f0f9ff",
+                color: "#0f5278",
+              }}
+            >
+              Seller (Artisan)
+            </button>
+          </div>
+
+          <form
+            onSubmit={handleCompleteSocialProfile}
+            style={{ display: "flex", flexDirection: "column", gap: "10px" }}
+          >
+            <input
+              type="text"
+              placeholder="Full Name"
+              value={fullName}
+              onChange={(e) => setFullName(e.target.value)}
+              style={inputStyle}
+            />
+            {selectedRole === "seller" && (
+              <input
+                type="text"
+                placeholder="Artisan / Shop Name"
+                value={shopName}
+                onChange={(e) => setShopName(e.target.value)}
+                style={inputStyle}
+              />
+            )}
+            <input
+              type="text"
+              placeholder="WhatsApp / Phone Number"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              style={inputStyle}
+            />
+            {selectedRole === "seller" && (
+              <input
+                type="text"
+                placeholder="City / Town (e.g. Kandy)"
+                value={city}
+                onChange={(e) => setCity(e.target.value)}
+                style={inputStyle}
+              />
+            )}
+
+            <label
+              style={{
+                display: "flex",
+                alignItems: "flex-start",
+                gap: "8px",
+                backgroundColor: "#fef9c3",
+                border: "1px solid #fde047",
+                padding: "10px",
+                borderRadius: "8px",
+                fontSize: "12.5px",
+                color: "#713f12",
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={agreedOffPlatform}
+                onChange={(e) => setAgreedOffPlatform(e.target.checked)}
+                style={{ marginTop: "2px" }}
+              />
+              <span>
+                I agree that CeylonMemo is not responsible or liable for any transactions,
+                payments, or deliveries done outside the CeylonMemo platform.
+              </span>
+            </label>
+
+            <button
+              type="submit"
+              disabled={authBusy}
+              style={{
+                padding: "11px",
+                borderRadius: "10px",
+                border: "none",
+                backgroundColor: "#0f5278",
+                color: "#ffffff",
+                fontWeight: "bold",
+              }}
+            >
+              {authBusy ? "Saving..." : "Continue to CeylonMemo"}
+            </button>
+          </form>
+
+          {authError && <p style={{ color: "#991b1b", fontSize: "13px" }}>{authError}</p>}
+
+          <button
+            type="button"
+            onClick={handleLogout}
+            style={{ marginTop: "12px", fontSize: "12px" }}
+          >
+            Sign Out
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // =========================================================================
+  // 3. AUTHENTICATED MARKETPLACE DASHBOARD (Buyer / Seller / Admin)
+  // =========================================================================
   const verifiedSouvenirs = souvenirs.filter(
     (s) => s.is_verified && (selectedCategory === "All" || s.category === selectedCategory)
   );
 
+  const myBuyerOrders = orders.filter((ord) => ord.buyer_id === session.user.id);
+  const mySellerOrders = orders.filter(
+    (ord) =>
+      ord.seller_id === session.user.id ||
+      (profile.shop_name && ord.artisan_name.toLowerCase() === profile.shop_name.toLowerCase())
+  );
+
   return (
     <div style={{ fontFamily: "sans-serif", padding: "16px", maxWidth: "860px", margin: "0 auto" }}>
-      <h2 style={{ marginBottom: "4px" }}>CeylonMemo</h2>
-      <p style={{ marginTop: 0, color: "#666" }}>
-        Authentic Sri Lankan Artisan Marketplace &amp; Hotel Delivery
-      </p>
-
-      <div style={{ display: "flex", gap: "8px", marginBottom: "20px", flexWrap: "wrap" }}>
-        <button onClick={() => setRole("buyer")}>Buyer (Tourist)</button>
-        <button onClick={() => setRole("seller")}>Seller (Artisan)</button>
-        <button onClick={() => setRole("admin")}>Admin</button>
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          flexWrap: "wrap",
+          gap: "8px",
+          marginBottom: "10px",
+        }}
+      >
+        <div>
+          <h2 style={{ margin: "0 0 2px", color: "#0f5278" }}>CeylonMemo</h2>
+          <p style={{ margin: 0, fontSize: "13px", color: "#555" }}>
+            Signed in as <strong>{profile.shop_name || profile.full_name || session.user.email}</strong>{" "}
+            ({profile.role.toUpperCase()})
+          </p>
+        </div>
+        <button onClick={handleLogout}>Sign Out</button>
       </div>
 
-      {role === "buyer" && (
+      {/* Off-Platform Liability Reminder Banner */}
+      <div
+        style={{
+          backgroundColor: "#fef9c3",
+          border: "1px solid #fde047",
+          borderRadius: "8px",
+          padding: "8px 12px",
+          fontSize: "12.5px",
+          color: "#713f12",
+          marginBottom: "18px",
+        }}
+      >
+        {OFF_PLATFORM_NOTICE}
+      </div>
+
+      {/* BUYER VIEW */}
+      {profile.role === "buyer" && (
         <div>
           <h3>Explore Verified Sri Lankan Crafts &amp; Gift Boxes</h3>
 
@@ -376,11 +1226,11 @@ export default function App() {
           {orderingItem && (
             <div
               style={{
-                border: "2px solid #0f766e",
+                border: "2px solid #0f5278",
                 borderRadius: "10px",
                 padding: "14px",
                 marginBottom: "18px",
-                backgroundColor: "#f8fafc",
+                backgroundColor: "#f0f9ff",
                 color: "#111",
               }}
             >
@@ -461,7 +1311,7 @@ export default function App() {
                     padding: "14px",
                   }}
                 >
-                  <div style={{ fontSize: "12px", color: "#0f766e", fontWeight: "bold" }}>
+                  <div style={{ fontSize: "12px", color: "#0f5278", fontWeight: "bold" }}>
                     {item.category} {item.origin_city ? `• Crafted in ${item.origin_city}` : ""}
                   </div>
                   <h4 style={{ margin: "6px 0" }}>{item.title}</h4>
@@ -519,10 +1369,34 @@ export default function App() {
               ))}
             </div>
           )}
+
+          {myBuyerOrders.length > 0 && (
+            <div style={{ marginTop: "28px" }}>
+              <hr style={{ marginBottom: "18px" }} />
+              <h3>My Hotel Delivery Orders</h3>
+              {myBuyerOrders.map((ord) => (
+                <div
+                  key={ord.id}
+                  style={{ border: "1px solid #ccc", padding: "12px", borderRadius: "8px", marginBottom: "10px" }}
+                >
+                  <strong>{ord.item_title}</strong> × {ord.quantity} —{" "}
+                  <strong>LKR {ord.total_price.toLocaleString()}</strong>
+                  <div>
+                    Hotel: <strong>{ord.hotel_name}</strong>{" "}
+                    {ord.room_number ? `(Room ${ord.room_number})` : ""}
+                  </div>
+                  <div>
+                    Delivery Status: <strong>{ord.status}</strong>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
-      {role === "seller" && (
+      {/* SELLER VIEW */}
+      {profile.role === "seller" && (
         <div>
           <h3>List a New Product or Gift Box</h3>
           <form onSubmit={handleAddSouvenir} style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
@@ -621,10 +1495,10 @@ export default function App() {
           <hr style={{ margin: "24px 0" }} />
 
           <h3>Hotel Delivery Orders</h3>
-          {orders.length === 0 ? (
+          {mySellerOrders.length === 0 ? (
             <p>No hotel delivery orders placed yet.</p>
           ) : (
-            orders.map((ord) => (
+            mySellerOrders.map((ord) => (
               <div
                 key={ord.id}
                 style={{ border: "1px solid #ccc", padding: "12px", borderRadius: "8px", marginBottom: "10px" }}
@@ -655,120 +1529,89 @@ export default function App() {
         </div>
       )}
 
-      {role === "admin" && (
+      {/* ADMIN VIEW */}
+      {profile.role === "admin" && (
         <div>
-          {!adminSession ? (
-            <div
-              style={{
-                border: "1px solid #ccc",
-                borderRadius: "10px",
-                padding: "16px",
-                maxWidth: "400px",
-              }}
-            >
-              <h3 style={{ marginTop: 0 }}>Admin Login</h3>
-              <p style={{ fontSize: "13px", color: "#555" }}>
-                Sign in with your Supabase Admin credentials to verify sellers/products and manage orders.
-              </p>
-              <form onSubmit={handleAdminLogin} style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                <input
-                  type="email"
-                  placeholder="Admin Email"
-                  value={adminEmail}
-                  onChange={(e) => setAdminEmail(e.target.value)}
-                />
-                <input
-                  type="password"
-                  placeholder="Admin Password"
-                  value={adminPassword}
-                  onChange={(e) => setAdminPassword(e.target.value)}
-                />
-                <button type="submit" disabled={loggingIn}>
-                  {loggingIn ? "Signing in..." : "Sign In as Admin"}
-                </button>
-              </form>
-              {authMsg && <p style={{ marginTop: "10px", color: "#b91c1c" }}>{authMsg}</p>}
-            </div>
+          <h3>Admin Product &amp; Seller Verification</h3>
+          {souvenirs.length === 0 ? (
+            <p>No products submitted yet.</p>
           ) : (
-            <div>
+            souvenirs.map((item) => (
               <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  flexWrap: "wrap",
-                  gap: "8px",
-                  marginBottom: "16px",
-                }}
+                key={item.id}
+                style={{ border: "1px solid #ccc", padding: "12px", borderRadius: "8px", marginBottom: "10px" }}
               >
-                <span style={{ fontSize: "13px", color: "#0f766e" }}>
-                  Signed in as <strong>{adminSession.user.email}</strong>
-                </span>
-                <button onClick={handleAdminLogout}>Sign Out</button>
+                <strong>{item.title}</strong> [{item.category}] — {item.artisan_name} (LKR {item.price})
+                {item.origin_city && (
+                  <div>
+                    Origin: {item.origin_city} | Stock: {item.stock_qty}
+                  </div>
+                )}
+                {item.description && <p style={{ fontSize: "13px" }}>{item.description}</p>}
+                {item.image_urls?.length > 0 && (
+                  <div style={{ display: "flex", gap: "6px", margin: "6px 0" }}>
+                    {item.image_urls.map((url, i) => (
+                      <img key={i} src={url} alt="" style={{ width: "60px", height: "60px", objectFit: "cover" }} />
+                    ))}
+                  </div>
+                )}
+                <div>Status: {item.is_verified ? "Verified" : "Pending"}</div>
+                <button style={{ marginTop: "8px" }} onClick={() => handleToggleVerify(item)}>
+                  {item.is_verified ? "Unverify" : "Verify"}
+                </button>
               </div>
+            ))
+          )}
 
-              <h3>Admin Product &amp; Seller Verification</h3>
-              {souvenirs.length === 0 ? (
-                <p>No products submitted yet.</p>
-              ) : (
-                souvenirs.map((item) => (
-                  <div
-                    key={item.id}
-                    style={{ border: "1px solid #ccc", padding: "12px", borderRadius: "8px", marginBottom: "10px" }}
-                  >
-                    <strong>{item.title}</strong> [{item.category}] — {item.artisan_name} (LKR {item.price})
-                    {item.origin_city && (
-                      <div>
-                        Origin: {item.origin_city} | Stock: {item.stock_qty}
-                      </div>
-                    )}
-                    {item.description && <p style={{ fontSize: "13px" }}>{item.description}</p>}
-                    {item.image_urls?.length > 0 && (
-                      <div style={{ display: "flex", gap: "6px", margin: "6px 0" }}>
-                        {item.image_urls.map((url, i) => (
-                          <img key={i} src={url} alt="" style={{ width: "60px", height: "60px", objectFit: "cover" }} />
-                        ))}
-                      </div>
-                    )}
-                    <div>Status: {item.is_verified ? "Verified" : "Pending"}</div>
-                    <button style={{ marginTop: "8px" }} onClick={() => handleToggleVerify(item)}>
-                      {item.is_verified ? "Unverify" : "Verify"}
-                    </button>
-                  </div>
-                ))
-              )}
+          <hr style={{ margin: "24px 0" }} />
 
-              <hr style={{ margin: "24px 0" }} />
-
-              <h3>Hotel Delivery Orders</h3>
-              {orders.length === 0 ? (
-                <p>No hotel delivery orders placed yet.</p>
-              ) : (
-                orders.map((ord) => (
-                  <div
-                    key={ord.id}
-                    style={{ border: "1px solid #ccc", padding: "12px", borderRadius: "8px", marginBottom: "10px" }}
-                  >
-                    <strong>{ord.item_title}</strong> × {ord.quantity} —{" "}
-                    <strong>LKR {ord.total_price.toLocaleString()}</strong>
-                    <div>
-                      Hotel: <strong>{ord.hotel_name}</strong>{" "}
-                      {ord.room_number ? `(Room ${ord.room_number})` : ""}
-                    </div>
-                    <div>
-                      Tourist: {ord.tourist_name} ({ord.tourist_contact}) | Artisan: {ord.artisan_name}
-                    </div>
-                    {ord.delivery_notes && <div>Note: {ord.delivery_notes}</div>}
-                    <div style={{ marginTop: "6px" }}>
-                      Status: <strong>{ord.status}</strong>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
+          <h3>Hotel Delivery Orders</h3>
+          {orders.length === 0 ? (
+            <p>No hotel delivery orders placed yet.</p>
+          ) : (
+            orders.map((ord) => (
+              <div
+                key={ord.id}
+                style={{ border: "1px solid #ccc", padding: "12px", borderRadius: "8px", marginBottom: "10px" }}
+              >
+                <strong>{ord.item_title}</strong> × {ord.quantity} —{" "}
+                <strong>LKR {ord.total_price.toLocaleString()}</strong>
+                <div>
+                  Hotel: <strong>{ord.hotel_name}</strong>{" "}
+                  {ord.room_number ? `(Room ${ord.room_number})` : ""}
+                </div>
+                <div>
+                  Tourist: {ord.tourist_name} ({ord.tourist_contact}) | Artisan: {ord.artisan_name}
+                </div>
+                {ord.delivery_notes && <div>Note: {ord.delivery_notes}</div>}
+                <div style={{ marginTop: "6px" }}>
+                  Status: <strong>{ord.status}</strong>
+                </div>
+              </div>
+            ))
           )}
         </div>
       )}
     </div>
   );
 }
+
+const inputStyle: React.CSSProperties = {
+  padding: "10px 12px",
+  borderRadius: "8px",
+  border: "1px solid #7dd3fc",
+  backgroundColor: "#f0f9ff",
+  color: "#0c3b57",
+  fontSize: "14px",
+};
+
+const socialBtnStyle: React.CSSProperties = {
+  padding: "9px 6px",
+  borderRadius: "8px",
+  border: "1px solid #bae6fd",
+  backgroundColor: "#e0f2fe",
+  color: "#0f5278",
+  fontWeight: "bold",
+  fontSize: "13px",
+  cursor: "pointer",
+};
