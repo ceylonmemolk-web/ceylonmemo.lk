@@ -42,7 +42,7 @@ export default function App() {
 
     const numericPrice = parseFloat(price);
     if (!title.trim() || !artisanName.trim() || isNaN(numericPrice)) {
-      setStatusMsg("කරුණාකර සියලු විස්තර නිවැරදිව ඇතුළත් කරන්න.");
+      setStatusMsg("Please fill in all fields correctly.");
       return;
     }
 
@@ -63,7 +63,7 @@ export default function App() {
       setTitle("");
       setPrice("");
       setArtisanName("");
-      setStatusMsg("Souvenir එක submit වුණා! Admin tab එකෙන් Verify කරන්න පුළුවන්.");
+      setStatusMsg("Souvenir submitted! It will appear to tourists once verified by Admin.");
       loadSouvenirs();
     }
   }
@@ -96,7 +96,7 @@ export default function App() {
         <div>
           <h3>Verified Artisan Souvenirs</h3>
           {verifiedSouvenirs.length === 0 ? (
-            <p>තවම verified souvenirs නැහැ.</p>
+            <p>No verified souvenirs available yet. Please check back soon!</p>
           ) : (
             verifiedSouvenirs.map((item) => (
               <div
@@ -159,7 +159,7 @@ export default function App() {
         <div>
           <h3>Admin Verification Panel</h3>
           {souvenirs.length === 0 ? (
-            <p>Souvenirs ලැයිස්තුව හිස්ව ඇත.</p>
+            <p>No souvenirs submitted yet.</p>
           ) : (
             souvenirs.map((item) => (
               <div
