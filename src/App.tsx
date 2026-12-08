@@ -105,20 +105,36 @@ export default function App() {
     loadOrders();
   }, []);
 
-  async function uploadMediaFile(file: File, folder: string): Promise<string | null> {
-    const cleanName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
-    const filePath = `${folder}/${Date.now()}_${cleanName}`;
+  async function uploadMediaFile(file: File, folder: string): Promise<string> {
+    const ext = file.name.includes(".")
+      ? "." + file.name.split(".").pop()?.replace(/[^a-zA-Z0-9]/g, "")
+      : "";
+    const baseName =
+      file.name
+        .replace(/\.[^/.]+$/, "")
+        .replace(/[^a-zA-Z0-9_-]/g, "_")
+        .slice(0, 30) || "media";
+    const filePath = `${folder}/${Date.now()}_${baseName}${ext}`;
 
     const { error } = await supabase.storage
       .from("ceylonmemo-media")
-      .upload(filePath, file);
+      .upload(filePath, file, {
+        cacheControl: "3600",
+        upsert: false,
+      });
 
     if (error) {
-      console.error("Upload error:", error.message);
-      return null;
+      throw new Error(`Storage upload failed (${filePath}): ${error.message}`);
     }
 
-    const { data } = supabase.storage.from("ceylonmemo-media").getPublicUrl(filePath);
+    const { data } = supabase.storage
+      .from("ceylonmemo-media")
+      .getPublicUrl(filePath);
+
+    if (!data?.publicUrl) {
+      throw new Error("Could not generate public URL for uploaded media.");
+    }
+
     return data.publicUrl;
   }
 
@@ -182,6 +198,9 @@ export default function App() {
         setStatusMsg("Product listed! Pending Admin verification.");
         loadSouvenirs();
       }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Unexpected error";
+      setStatusMsg("Error: " + msg);
     } finally {
       setUploading(false);
     }
