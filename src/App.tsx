@@ -175,8 +175,7 @@ const ANIMATION_STYLES = `
 
   .cm-card:hover {
     transform: translateY(-3px);
-    box-shadow: 0 10px 20px rgba(15, 82, 120, 0.14);
-    border-color: #38bdf8 !important;
+    box-shadow: 0 10px 20px rgba(15, 82, 120, 0.12);
   }
 
   .cm-pill {
@@ -185,8 +184,6 @@ const ANIMATION_STYLES = `
 
   .cm-pill:hover {
     transform: translateY(-1px) scale(1.02);
-    background-color: #fef08a !important;
-    box-shadow: 0 3px 8px rgba(15, 82, 120, 0.12);
   }
 
   .cm-btn {
@@ -195,7 +192,7 @@ const ANIMATION_STYLES = `
 
   .cm-btn:hover {
     transform: translateY(-2px);
-    box-shadow: 0 6px 14px rgba(15, 82, 120, 0.22);
+    box-shadow: 0 6px 14px rgba(0, 0, 0, 0.15);
     filter: brightness(1.04);
   }
 
@@ -227,6 +224,145 @@ const ANIMATION_STYLES = `
   }
 `;
 
+export type SubscriptionTierId = "silver" | "gold" | "platinum" | "diamond";
+
+interface RoleTheme {
+  pageBg: string;
+  primary: string;
+  primaryDark: string;
+  accentSoft: string;
+  accentHover: string;
+  border: string;
+  text: string;
+  muted: string;
+  badgeBg: string;
+  badgeText: string;
+}
+
+interface SubscriptionPlan {
+  id: SubscriptionTierId;
+  name: string;
+  monthlyPrice: number;
+  annualDiscountPercent: number;
+  maxItems: number | null; // null = Unlimited
+  commissionPercent: number;
+  approvalSla: string;
+  specialBenefits: string[];
+  theme: RoleTheme;
+}
+
+const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
+  {
+    id: "silver",
+    name: "SILVER SHOP",
+    monthlyPrice: 499,
+    annualDiscountPercent: 10,
+    maxItems: 3,
+    commissionPercent: 5,
+    approvalSla: "Approval within 3 working days",
+    specialBenefits: [
+      "Up to 3 active souvenir listings",
+      "Lowest 5% platform commission",
+      "Standard hotel delivery access",
+    ],
+    theme: {
+      pageBg: "#f8fafc", // Cool Silver
+      primary: "#64748b",
+      primaryDark: "#334155",
+      accentSoft: "#e2e8f0",
+      accentHover: "#cbd5e1",
+      border: "#94a3b8",
+      text: "#1e293b",
+      muted: "#475569",
+      badgeBg: "#cbd5e1",
+      badgeText: "#1e293b",
+    },
+  },
+  {
+    id: "gold",
+    name: "GOLD SHOP",
+    monthlyPrice: 1999,
+    annualDiscountPercent: 15,
+    maxItems: 10,
+    commissionPercent: 10,
+    approvalSla: "Approval within 2 working days",
+    specialBenefits: [
+      "Up to 10 active souvenir listings",
+      "10% platform commission",
+      "Faster 2-working-day verification queue",
+    ],
+    theme: {
+      pageBg: "#fefce8", // Rich Gold
+      primary: "#ca8a04",
+      primaryDark: "#854d0e",
+      accentSoft: "#fef08a",
+      accentHover: "#fde047",
+      border: "#eab308",
+      text: "#713f12",
+      muted: "#a16207",
+      badgeBg: "#fde047",
+      badgeText: "#713f12",
+    },
+  },
+  {
+    id: "platinum",
+    name: "PLATINUM SHOP",
+    monthlyPrice: 4999,
+    annualDiscountPercent: 20,
+    maxItems: 20,
+    commissionPercent: 15,
+    approvalSla: "Approval within 1 working day",
+    specialBenefits: [
+      "Up to 20 active souvenir listings",
+      "15% platform commission",
+      "Priority Search Placement in categories",
+      "Eligible for Curated Gift Box bundles",
+      "Platinum Verified Artisan Badge",
+    ],
+    theme: {
+      pageBg: "#ecfeff", // Platinum Ice Teal
+      primary: "#0891b2",
+      primaryDark: "#155e75",
+      accentSoft: "#cffafe",
+      accentHover: "#a5f3fc",
+      border: "#22d3ee",
+      text: "#164e63",
+      muted: "#0e7490",
+      badgeBg: "#a5f3fc",
+      badgeText: "#164e63",
+    },
+  },
+  {
+    id: "diamond",
+    name: "DIAMOND SHOP",
+    monthlyPrice: 14999,
+    annualDiscountPercent: 25,
+    maxItems: null,
+    commissionPercent: 20,
+    approvalSla: "Approval within 12 hours",
+    specialBenefits: [
+      "Unlimited souvenir & gift box listings",
+      "20% platform commission",
+      "Express 12-hour priority verification",
+      "Top Spotlight on Buyer Homepage & Best Sellers",
+      "Featured placement in Most Popular Gift Boxes",
+      "Diamond Crown Badge & Dedicated WhatsApp Support",
+    ],
+    theme: {
+      pageBg: "#eef2ff", // Diamond Royal Sapphire
+      primary: "#4f46e5",
+      primaryDark: "#312e81",
+      accentSoft: "#e0e7ff",
+      accentHover: "#c7d2fe",
+      border: "#818cf8",
+      text: "#1e1b4b",
+      muted: "#4338ca",
+      badgeBg: "#c7d2fe",
+      badgeText: "#1e1b4b",
+    },
+  },
+];
+
 interface Profile {
   id: string;
   role: "buyer" | "seller" | "admin";
@@ -234,6 +370,9 @@ interface Profile {
   shop_name: string;
   phone: string;
   city: string;
+  avatar_url?: string;
+  subscription_tier?: SubscriptionTierId | null;
+  subscription_billing?: "monthly" | "annual";
   agreed_off_platform: boolean;
 }
 
@@ -274,10 +413,77 @@ interface Order {
 
 interface ChatMessage {
   id: string;
-  sender: "buyer" | "seller";
-  artisan_name: string;
+  thread_key: string;
+  sender_role: "buyer" | "seller";
+  sender_name: string;
   text: string;
   time: string;
+}
+
+const BUYER_THEME: RoleTheme = {
+  pageBg: "#f0fdf4", // Nature Green
+  primary: "#16a34a",
+  primaryDark: "#14532d",
+  accentSoft: "#dcfce7",
+  accentHover: "#bbf7d0",
+  border: "#86efac",
+  text: "#14532d",
+  muted: "#3f6212",
+  badgeBg: "#bbf7d0",
+  badgeText: "#14532d",
+};
+
+const DEFAULT_SELLER_THEME: RoleTheme = {
+  pageBg: "#fefce8",
+  primary: "#eab308",
+  primaryDark: "#854d0e",
+  accentSoft: "#fef9c3",
+  accentHover: "#fef08a",
+  border: "#fde047",
+  text: "#713f12",
+  muted: "#854d0e",
+  badgeBg: "#fef08a",
+  badgeText: "#713f12",
+};
+
+const ADMIN_THEME: RoleTheme = {
+  pageBg: "#f0f9ff", // Sky Blue
+  primary: "#0284c7",
+  primaryDark: "#0f5278",
+  accentSoft: "#e0f2fe",
+  accentHover: "#bae6fd",
+  border: "#7dd3fc",
+  text: "#0c3b57",
+  muted: "#0369a1",
+  badgeBg: "#bae6fd",
+  badgeText: "#0f5278",
+};
+
+function getPlanById(tier?: SubscriptionTierId | null): SubscriptionPlan | null {
+  if (!tier) return null;
+  return SUBSCRIPTION_PLANS.find((p) => p.id === tier) || null;
+}
+
+function getRoleTheme(role: Profile["role"], tier?: SubscriptionTierId | null): RoleTheme {
+  if (role === "buyer") return BUYER_THEME;
+  if (role === "seller") {
+    const plan = getPlanById(tier);
+    return plan ? plan.theme : DEFAULT_SELLER_THEME;
+  }
+  return ADMIN_THEME;
+}
+
+function getInitials(name?: string) {
+  const clean = (name || "CM").trim();
+  if (!clean) return "CM";
+  const parts = clean.split(/\s+/);
+  return parts.length >= 2
+    ? `${parts[0][0]}${parts[1][0]}`.toUpperCase()
+    : clean.slice(0, 2).toUpperCase();
+}
+
+function getLocalSubStorageKey(userId: string) {
+  return `ceylonmemo_seller_sub_${userId}`;
 }
 
 export default function App() {
@@ -291,22 +497,33 @@ export default function App() {
   const [dataNotice, setDataNotice] = useState<string>("");
   const containerRef = useRef<HTMLDivElement | null>(null);
 
-  // Buyer UI Drawers / Modals (Fallback Profile Modal, Notifications, Seller Chat)
+  // Seller Subscription Plan States
+  const [billingCycle, setBillingCycle] = useState<"monthly" | "annual">("monthly");
+  const [selectedPlanToBuy, setSelectedPlanToBuy] = useState<SubscriptionTierId>("gold");
+  const [showChangePlanModal, setShowChangePlanModal] = useState(false);
+  const [activatingPlan, setActivatingPlan] = useState(false);
+  const [planStatusMsg, setPlanStatusMsg] = useState("");
+
+  // Profile Modal & Edit States (Buyer, Seller, Admin)
   const [showProfileModal, setShowProfileModal] = useState(false);
+  const [editFullName, setEditFullName] = useState("");
+  const [editShopName, setEditShopName] = useState("");
+  const [editPhone, setEditPhone] = useState("");
+  const [editCity, setEditCity] = useState("");
+  const [editAvatarUrl, setEditAvatarUrl] = useState("");
+  const [avatarFile, setAvatarFile] = useState<File | null>(null);
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [profileStatusMsg, setProfileStatusMsg] = useState("");
+
+  // Buyer Notifications (Orders only)
   const [showNotifications, setShowNotifications] = useState(false);
   const [readNotificationIds, setReadNotificationIds] = useState<Record<string, boolean>>({});
+
+  // Order-Linked Chat States (Buyer <-> Order Seller, Seller <-> Order Buyer)
   const [showChatDrawer, setShowChatDrawer] = useState(false);
-  const [activeChatArtisan, setActiveChatArtisan] = useState<string>("");
+  const [selectedThreadKey, setSelectedThreadKey] = useState<string>("");
   const [chatDraft, setChatDraft] = useState<string>("");
-  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([
-    {
-      id: "welcome-1",
-      sender: "seller",
-      artisan_name: "CeylonMemo Artisan Support",
-      text: "Ayubowan! Ask any verified artisan here about custom gift boxes, hotel delivery times, or authenticity.",
-      time: "Now",
-    },
-  ]);
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
 
   // Auth & Profile States
   const [session, setSession] = useState<Session | null>(null);
@@ -356,7 +573,26 @@ export default function App() {
   const [orderStatusMsg, setOrderStatusMsg] = useState("");
   const [submittingOrder, setSubmittingOrder] = useState(false);
 
-  function openBuyerProfileWindow() {
+  function hydrateProfileForm(p: Profile) {
+    setEditFullName(p.full_name || "");
+    setEditShopName(p.shop_name || "");
+    setEditPhone(p.phone || "");
+    setEditCity(p.city || "");
+    setEditAvatarUrl(p.avatar_url || "");
+    setAvatarFile(null);
+    setProfileStatusMsg("");
+  }
+
+  function openProfileModal() {
+    if (!profile) return;
+    hydrateProfileForm(profile);
+    setShowNotifications(false);
+    setShowChatDrawer(false);
+    setShowChangePlanModal(false);
+    setShowProfileModal(true);
+  }
+
+  function openProfileWindow() {
     if (!session?.user || !profile) return;
 
     const escapeHtml = (val: string) =>
@@ -366,18 +602,23 @@ export default function App() {
         .replace(/>/g, "&gt;")
         .replace(/"/g, "&quot;");
 
+    const theme = getRoleTheme(profile.role, profile.subscription_tier);
+    const activePlan = getPlanById(profile.subscription_tier);
     const safeName = escapeHtml(profile.full_name || "—");
+    const safeShop = escapeHtml(profile.shop_name || "—");
     const safeEmail = escapeHtml(session.user.email || "—");
     const safePhone = escapeHtml(profile.phone || "—");
+    const safeCity = escapeHtml(profile.city || "—");
+    const safeAvatar = escapeHtml(profile.avatar_url || "");
 
     const popup = window.open(
       "",
-      "CeylonMemoBuyerProfile",
-      "width=460,height=420,menubar=no,toolbar=no,location=no,status=no,resizable=yes,scrollbars=yes"
+      "CeylonMemoProfileWindow",
+      "width=480,height=490,menubar=no,toolbar=no,location=no,status=no,resizable=yes,scrollbars=yes"
     );
 
     if (!popup) {
-      setShowProfileModal(true);
+      openProfileModal();
       return;
     }
 
@@ -387,55 +628,62 @@ export default function App() {
       <html lang="en">
         <head>
           <meta charset="utf-8" />
-          <title>CeylonMemo — Buyer Profile</title>
+          <title>CeylonMemo — ${profile.role.toUpperCase()} Profile</title>
           <style>
             body {
               margin: 0;
               font-family: sans-serif;
-              background: #f0f9ff;
-              color: #0c3b57;
+              background: ${theme.pageBg};
+              color: ${theme.text};
               padding: 20px;
             }
             .card {
               background: #ffffff;
-              border: 2px solid #bae6fd;
+              border: 2px solid ${theme.border};
               border-radius: 14px;
               overflow: hidden;
-              box-shadow: 0 10px 24px rgba(15, 82, 120, 0.14);
+              box-shadow: 0 10px 24px rgba(0, 0, 0, 0.1);
             }
             .header {
-              background: linear-gradient(135deg, #0f5278 0%, #0284c7 100%);
+              background: ${theme.primaryDark};
               color: #ffffff;
               padding: 14px 18px;
+              display: flex;
+              align-items: center;
+              gap: 12px;
             }
-            .header-title {
-              font-size: 17px;
+            .avatar {
+              width: 52px;
+              height: 52px;
+              border-radius: 999px;
+              object-fit: cover;
+              background: ${theme.accentSoft};
+              color: ${theme.primaryDark};
+              display: flex;
+              align-items: center;
+              justify-content: center;
               font-weight: bold;
-            }
-            .header-sub {
-              font-size: 12px;
-              color: #e0f2fe;
-              margin-top: 2px;
+              border: 2px solid #ffffff;
             }
             .body {
-              padding: 18px;
-              font-size: 14px;
-              line-height: 1.8;
+              padding: 16px 18px;
+              font-size: 13.5px;
+              line-height: 1.75;
             }
             .row {
-              padding: 6px 0;
-              border-bottom: 1px solid #e0f2fe;
+              padding: 5px 0;
+              border-bottom: 1px solid ${theme.accentSoft};
             }
             .row:last-of-type {
               border-bottom: none;
             }
             .btn {
-              margin-top: 14px;
+              margin-top: 12px;
               width: 100%;
               padding: 10px;
               border: none;
               border-radius: 8px;
-              background: #0f5278;
+              background: ${theme.primaryDark};
               color: #ffffff;
               font-weight: bold;
               cursor: pointer;
@@ -445,14 +693,31 @@ export default function App() {
         <body>
           <div class="card">
             <div class="header">
-              <div class="header-title">CeylonMemo — Buyer Profile</div>
-              <div class="header-sub">Account Details</div>
+              ${
+                safeAvatar
+                  ? `<img class="avatar" src="${safeAvatar}" alt="Avatar" />`
+                  : `<div class="avatar">${escapeHtml(getInitials(profile.full_name || profile.shop_name))}</div>`
+              }
+              <div>
+                <div style="font-size: 16px; font-weight: bold;">CeylonMemo Profile</div>
+                <div style="font-size: 12px; opacity: 0.9;">
+                  Role: ${profile.role.toUpperCase()} ${activePlan ? `• ${activePlan.name}` : ""}
+                </div>
+              </div>
             </div>
             <div class="body">
-              <div class="row"><strong>Name:</strong> ${safeName}</div>
+              <div class="row"><strong>Full Name:</strong> ${safeName}</div>
+              ${profile.role === "seller" ? `<div class="row"><strong>Shop / Artisan:</strong> ${safeShop}</div>` : ""}
+              ${
+                profile.role === "seller" && activePlan
+                  ? `<div class="row"><strong>Active Plan:</strong> ${activePlan.name} (${
+                      profile.subscription_billing === "annual" ? "Annual" : "Monthly"
+                    })</div>`
+                  : ""
+              }
               <div class="row"><strong>Email:</strong> ${safeEmail}</div>
               <div class="row"><strong>Phone / WhatsApp:</strong> ${safePhone}</div>
-              <div class="row"><strong>Role:</strong> Buyer (Tourist)</div>
+              <div class="row"><strong>City / Location:</strong> ${safeCity}</div>
               <button class="btn" onclick="window.close()">Close Window</button>
             </div>
           </div>
@@ -476,41 +741,138 @@ export default function App() {
     setExpandedCategories((prev) => ({ ...prev, [cat]: !prev[cat] }));
   }
 
-  function openSellerChat(artisan?: string) {
-    const fallbackArtisan =
-      artisan ||
-      activeChatArtisan ||
-      souvenirs.find((s) => s.is_verified)?.artisan_name ||
-      "Local Artisan";
-    setActiveChatArtisan(fallbackArtisan);
+  async function handleActivateSubscription(tierId: SubscriptionTierId) {
+    if (!session?.user || !profile) return;
+    setActivatingPlan(true);
+    setPlanStatusMsg("");
+
+    try {
+      const payload = {
+        subscription_tier: tierId,
+        subscription_billing: billingCycle,
+      };
+
+      // Save locally so theme & plan stay active even if custom DB columns are still being added
+      try {
+        localStorage.setItem(getLocalSubStorageKey(session.user.id), JSON.stringify(payload));
+      } catch {
+        // Ignore storage errors
+      }
+
+      const { error } = await supabase
+        .from("profiles")
+        .update(payload)
+        .eq("id", session.user.id);
+
+      if (
+        error &&
+        !error.message.toLowerCase().includes("subscription_tier") &&
+        !error.message.toLowerCase().includes("subscription_billing")
+      ) {
+        setPlanStatusMsg("Notice: " + error.message);
+      }
+
+      const updated: Profile = {
+        ...profile,
+        subscription_tier: tierId,
+        subscription_billing: billingCycle,
+      };
+      setProfile(updated);
+      setShowChangePlanModal(false);
+      setPlanStatusMsg("");
+    } finally {
+      setActivatingPlan(false);
+    }
+  }
+
+  // Order-linked chat threads:
+  const chatThreads = useMemo(() => {
+    if (!session?.user || !profile) return [];
+
+    if (profile.role === "buyer") {
+      const mine = orders.filter((o) => o.buyer_id === session.user.id);
+      const map = new Map<
+        string,
+        { key: string; peerName: string; itemTitle: string; hotelName: string; status: string }
+      >();
+
+      for (const o of mine) {
+        const sellerLabel = o.artisan_name || "Order Seller";
+        const key = `${o.buyer_id || session.user.id}__${o.seller_id || sellerLabel}`;
+        if (!map.has(key)) {
+          map.set(key, {
+            key,
+            peerName: sellerLabel,
+            itemTitle: o.item_title,
+            hotelName: o.hotel_name,
+            status: o.status,
+          });
+        }
+      }
+      return Array.from(map.values());
+    }
+
+    if (profile.role === "seller") {
+      const mine = orders.filter(
+        (o) =>
+          o.seller_id === session.user.id ||
+          (profile.shop_name && o.artisan_name.toLowerCase() === profile.shop_name.toLowerCase())
+      );
+      const map = new Map<
+        string,
+        { key: string; peerName: string; itemTitle: string; hotelName: string; status: string }
+      >();
+
+      for (const o of mine) {
+        const buyerLabel = o.tourist_name || "Order Buyer";
+        const key = `${o.buyer_id || buyerLabel}__${o.seller_id || profile.shop_name || session.user.id}`;
+        if (!map.has(key)) {
+          map.set(key, {
+            key,
+            peerName: buyerLabel,
+            itemTitle: o.item_title,
+            hotelName: o.hotel_name,
+            status: o.status,
+          });
+        }
+      }
+      return Array.from(map.values());
+    }
+
+    return [];
+  }, [orders, profile, session]);
+
+  function openOrderChat(threadKey?: string) {
+    const targetKey = threadKey || selectedThreadKey || chatThreads[0]?.key || "";
+    setSelectedThreadKey(targetKey);
     setShowNotifications(false);
+    setShowProfileModal(false);
+    setShowChangePlanModal(false);
     setShowChatDrawer(true);
   }
 
   function handleSendChatMessage(e: React.FormEvent) {
     e.preventDefault();
+    if (!profile || !selectedThreadKey) return;
     const trimmed = chatDraft.trim();
     if (!trimmed) return;
-    const targetArtisan = activeChatArtisan || "Local Artisan";
-    const nowLabel = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
-    const buyerMsg: ChatMessage = {
-      id: `m-${Date.now()}-b`,
-      sender: "buyer",
-      artisan_name: targetArtisan,
+    const nowLabel = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    const senderName =
+      profile.role === "seller"
+        ? profile.shop_name || profile.full_name || "Seller"
+        : profile.full_name || "Buyer";
+
+    const msg: ChatMessage = {
+      id: `m-${Date.now()}`,
+      thread_key: selectedThreadKey,
+      sender_role: profile.role === "seller" ? "seller" : "buyer",
+      sender_name: senderName,
       text: trimmed,
       time: nowLabel,
     };
 
-    const replyMsg: ChatMessage = {
-      id: `m-${Date.now()}-s`,
-      sender: "seller",
-      artisan_name: targetArtisan,
-      text: `Thanks for reaching out to ${targetArtisan}! We can prepare your item and coordinate hotel reception delivery in Sri Lanka.`,
-      time: nowLabel,
-    };
-
-    setChatMessages((prev) => [...prev, buyerMsg, replyMsg]);
+    setChatMessages((prev) => [...prev, msg]);
     setChatDraft("");
   }
 
@@ -524,42 +886,21 @@ export default function App() {
     return map;
   }, [orders]);
 
-  const availableArtisans = useMemo(() => {
-    const set = new Set<string>();
-    for (const s of souvenirs) {
-      if (s.is_verified && s.artisan_name) {
-        set.add(s.artisan_name);
-      }
-    }
-    if (set.size === 0) set.add("CeylonMemo Artisan Support");
-    return Array.from(set);
-  }, [souvenirs]);
+  // Buyer notifications ONLY for orders placed by the logged-in buyer
+  const buyerOrderNotifications = useMemo(() => {
+    if (!session?.user) return [];
+    const mine = orders.filter((o) => o.buyer_id === session.user.id);
+    return mine.map((o) => ({
+      id: `ord-${o.id}-${o.status}`,
+      title: `Order ${o.status}: ${o.item_title}`,
+      detail: `Seller: ${o.artisan_name} • Hotel: ${o.hotel_name}${
+        o.room_number ? ` (Room ${o.room_number})` : ""
+      } • LKR ${o.total_price.toLocaleString()}`,
+      badge: o.status,
+    }));
+  }, [orders, session]);
 
-  const buyerNotifications = useMemo(() => {
-    const list: { id: string; title: string; detail: string; badge: string }[] = [];
-    if (session?.user) {
-      const mine = orders.filter((o) => o.buyer_id === session.user.id);
-      for (const o of mine) {
-        list.push({
-          id: `ord-${o.id}-${o.status}`,
-          title: `Order ${o.status}: ${o.item_title}`,
-          detail: `Hotel: ${o.hotel_name}${o.room_number ? ` (Room ${o.room_number})` : ""} • LKR ${o.total_price.toLocaleString()}`,
-          badge: o.status,
-        });
-      }
-    }
-    for (const s of souvenirs.filter((x) => x.is_verified).slice(0, 3)) {
-      list.push({
-        id: `ver-${s.id}`,
-        title: `New Listing: ${s.title}`,
-        detail: `${s.category} by ${s.artisan_name} • LKR ${s.price.toLocaleString()}`,
-        badge: "Available",
-      });
-    }
-    return list;
-  }, [orders, souvenirs, session]);
-
-  const unreadCount = buyerNotifications.filter((n) => !readNotificationIds[n.id]).length;
+  const unreadCount = buyerOrderNotifications.filter((n) => !readNotificationIds[n.id]).length;
 
   useEffect(() => {
     const rootEl = containerRef.current;
@@ -622,6 +963,7 @@ export default function App() {
     searchQuery,
     expandedCategories,
     expandedGiftBoxes,
+    profile?.subscription_tier,
   ]);
 
   async function loadSouvenirs() {
@@ -639,7 +981,7 @@ export default function App() {
         setSouvenirs(data);
       }
     } catch {
-      // Ignore network fetch errors so landing page always renders
+      // Ignore network fetch errors
     }
   }
 
@@ -656,6 +998,126 @@ export default function App() {
     } catch {
       // Ignore network fetch errors
     }
+  }
+
+  async function uploadMediaFile(file: File, prefix: string): Promise<string> {
+    const extMatch = file.name.match(/\.[a-zA-Z0-9]+$/);
+    const ext = extMatch ? extMatch[0].toLowerCase() : "";
+    const safeName =
+      file.name
+        .replace(/\.[a-zA-Z0-9]+$/, "")
+        .replace(/[^a-zA-Z0-9]/g, "_")
+        .replace(/_+/g, "_")
+        .slice(0, 20) || "file";
+
+    const fileName = `${prefix}_${Date.now()}_${safeName}${ext}`;
+
+    const { data, error } = await supabase.storage
+      .from("ceylonmemo-media")
+      .upload(fileName, file, {
+        contentType: file.type || undefined,
+        upsert: false,
+      });
+
+    if (error) {
+      throw new Error(`Upload failed (${fileName}): ${error.message}`);
+    }
+
+    const uploadedPath = data?.path || fileName;
+    const { data: urlData } = supabase.storage
+      .from("ceylonmemo-media")
+      .getPublicUrl(uploadedPath);
+
+    if (!urlData?.publicUrl) {
+      throw new Error("Failed to get public URL.");
+    }
+
+    return urlData.publicUrl;
+  }
+
+  async function handleSaveProfile(e: React.FormEvent) {
+    e.preventDefault();
+    if (!session?.user || !profile) return;
+
+    setSavingProfile(true);
+    setProfileStatusMsg("");
+
+    try {
+      let finalAvatar = editAvatarUrl.trim();
+      if (avatarFile) {
+        finalAvatar = await uploadMediaFile(avatarFile, `avatar_${profile.role}`);
+      }
+
+      const basePayload = {
+        full_name: editFullName.trim(),
+        shop_name: profile.role === "seller" ? editShopName.trim() : profile.shop_name || "",
+        phone: editPhone.trim(),
+        city: editCity.trim(),
+      };
+
+      const fullPayload = {
+        ...basePayload,
+        avatar_url: finalAvatar,
+      };
+
+      let { error } = await supabase
+        .from("profiles")
+        .update(fullPayload)
+        .eq("id", session.user.id);
+
+      if (error && error.message.toLowerCase().includes("avatar_url")) {
+        const res = await supabase
+          .from("profiles")
+          .update(basePayload)
+          .eq("id", session.user.id);
+        error = res.error;
+      }
+
+      if (error) {
+        setProfileStatusMsg("Could not update profile: " + error.message);
+        return;
+      }
+
+      const updatedProfile: Profile = {
+        ...profile,
+        ...basePayload,
+        avatar_url: finalAvatar,
+      };
+      setProfile(updatedProfile);
+      setEditAvatarUrl(finalAvatar);
+      setAvatarFile(null);
+      if (updatedProfile.shop_name) setArtisanName(updatedProfile.shop_name);
+      if (updatedProfile.city) setOriginCity(updatedProfile.city);
+      if (updatedProfile.full_name) setTouristName(updatedProfile.full_name);
+      if (updatedProfile.phone) setTouristContact(updatedProfile.phone);
+      setProfileStatusMsg("Profile updated successfully!");
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Update failed";
+      setProfileStatusMsg("Error: " + msg);
+    } finally {
+      setSavingProfile(false);
+    }
+  }
+
+  function hydrateLocalSubscription(p: Profile): Profile {
+    if (p.role !== "seller") return p;
+    if (p.subscription_tier) return p;
+    try {
+      const raw = localStorage.getItem(getLocalSubStorageKey(p.id));
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed?.subscription_tier) {
+          return {
+            ...p,
+            subscription_tier: parsed.subscription_tier,
+            subscription_billing: parsed.subscription_billing || "monthly",
+          };
+        }
+      }
+    } catch {
+      // Ignore storage parse error
+    }
+    return p;
   }
 
   async function syncUserProfile(currentSession: Session) {
@@ -675,8 +1137,9 @@ export default function App() {
       }
 
       if (existing) {
-        const p = existing as Profile;
+        const p = hydrateLocalSubscription(existing as Profile);
         setProfile(p);
+        hydrateProfileForm(p);
         if (p.shop_name) setArtisanName(p.shop_name);
         if (p.city) setOriginCity(p.city);
         if (p.full_name) setTouristName(p.full_name);
@@ -686,19 +1149,32 @@ export default function App() {
 
       const meta = user.user_metadata || {};
       if (meta.role && meta.agreed_off_platform) {
-        const newProfile: Profile = {
+        const newProfile: Profile = hydrateLocalSubscription({
           id: user.id,
           role: meta.role === "seller" ? "seller" : "buyer",
           full_name: meta.full_name || "",
           shop_name: meta.shop_name || "",
           phone: meta.phone || "",
           city: meta.city || "",
+          avatar_url: "",
+          subscription_tier: null,
           agreed_off_platform: true,
-        };
+        });
 
-        const { error: insertErr } = await supabase.from("profiles").insert([newProfile]);
+        const { error: insertErr } = await supabase.from("profiles").insert([
+          {
+            id: newProfile.id,
+            role: newProfile.role,
+            full_name: newProfile.full_name,
+            shop_name: newProfile.shop_name,
+            phone: newProfile.phone,
+            city: newProfile.city,
+            agreed_off_platform: true,
+          },
+        ]);
         if (!insertErr) {
           setProfile(newProfile);
+          hydrateProfileForm(newProfile);
           if (newProfile.shop_name) setArtisanName(newProfile.shop_name);
           if (newProfile.city) setOriginCity(newProfile.city);
           if (newProfile.full_name) setTouristName(newProfile.full_name);
@@ -914,21 +1390,34 @@ export default function App() {
 
     setAuthBusy(true);
     try {
-      const newProfile: Profile = {
+      const newProfile: Profile = hydrateLocalSubscription({
         id: session.user.id,
         role: selectedRole,
         full_name: fullName.trim(),
         shop_name: selectedRole === "seller" ? shopName.trim() : "",
         phone: phone.trim(),
         city: city.trim(),
+        avatar_url: "",
+        subscription_tier: null,
         agreed_off_platform: true,
-      };
+      });
 
-      const { error } = await supabase.from("profiles").upsert([newProfile]);
+      const { error } = await supabase.from("profiles").upsert([
+        {
+          id: newProfile.id,
+          role: newProfile.role,
+          full_name: newProfile.full_name,
+          shop_name: newProfile.shop_name,
+          phone: newProfile.phone,
+          city: newProfile.city,
+          agreed_off_platform: true,
+        },
+      ]);
       if (error) {
         setAuthError("Could not save profile: " + error.message);
       } else {
         setProfile(newProfile);
+        hydrateProfileForm(newProfile);
         if (newProfile.shop_name) setArtisanName(newProfile.shop_name);
         if (newProfile.city) setOriginCity(newProfile.city);
         if (newProfile.full_name) setTouristName(newProfile.full_name);
@@ -948,48 +1437,33 @@ export default function App() {
     setShowProfileModal(false);
     setShowNotifications(false);
     setShowChatDrawer(false);
-  }
-
-  async function uploadMediaFile(file: File, prefix: string): Promise<string> {
-    const extMatch = file.name.match(/\.[a-zA-Z0-9]+$/);
-    const ext = extMatch ? extMatch[0].toLowerCase() : "";
-    const safeName =
-      file.name
-        .replace(/\.[a-zA-Z0-9]+$/, "")
-        .replace(/[^a-zA-Z0-9]/g, "_")
-        .replace(/_+/g, "_")
-        .slice(0, 20) || "file";
-
-    const fileName = `${prefix}_${Date.now()}_${safeName}${ext}`;
-
-    const { data, error } = await supabase.storage
-      .from("ceylonmemo-media")
-      .upload(fileName, file, {
-        contentType: file.type || undefined,
-        upsert: false,
-      });
-
-    if (error) {
-      throw new Error(`Upload failed (${fileName}): ${error.message}`);
-    }
-
-    const uploadedPath = data?.path || fileName;
-    const { data: urlData } = supabase.storage
-      .from("ceylonmemo-media")
-      .getPublicUrl(uploadedPath);
-
-    if (!urlData?.publicUrl) {
-      throw new Error("Failed to get public URL.");
-    }
-
-    return urlData.publicUrl;
+    setShowChangePlanModal(false);
   }
 
   async function handleAddSouvenir(e: React.FormEvent) {
     e.preventDefault();
     setStatusMsg("");
 
-    if (!session?.user) return;
+    if (!session?.user || !profile) return;
+
+    const activePlan = getPlanById(profile.subscription_tier);
+    if (!activePlan) {
+      setStatusMsg("Please activate a Seller Subscription Plan before listing items.");
+      return;
+    }
+
+    const currentCount = souvenirs.filter(
+      (s) =>
+        s.seller_id === session.user.id ||
+        (profile.shop_name && s.artisan_name.toLowerCase() === profile.shop_name.toLowerCase())
+    ).length;
+
+    if (activePlan.maxItems !== null && currentCount >= activePlan.maxItems) {
+      setStatusMsg(
+        `Item limit reached (${activePlan.maxItems} items max on ${activePlan.name}). Upgrade your plan to list more items.`
+      );
+      return;
+    }
 
     const numericPrice = parseFloat(price);
     const numericStock = parseInt(stockQty, 10) || 1;
@@ -1043,7 +1517,7 @@ export default function App() {
         setDescription("");
         setImageFiles(null);
         setVideoFile(null);
-        setStatusMsg("Product listed! Pending Admin verification.");
+        setStatusMsg(`Product listed under ${activePlan.name}! (${activePlan.approvalSla})`);
         loadSouvenirs();
       }
     } catch (err: unknown) {
@@ -1108,8 +1582,12 @@ export default function App() {
       if (error) {
         setOrderStatusMsg("Error placing order: " + error.message);
       } else {
+        const threadKey = `${session.user.id}__${
+          orderingItem.seller_id || orderingItem.artisan_name
+        }`;
+        setSelectedThreadKey(threadKey);
         setOrderStatusMsg(
-          `Hotel delivery order placed for ${hotelName.trim()}! Total: LKR ${totalPrice.toLocaleString()}`
+          `Hotel delivery order placed for ${hotelName.trim()}! You can now chat with ${orderingItem.artisan_name}.`
         );
         setHotelName("");
         setRoomNumber("");
@@ -1131,6 +1609,252 @@ export default function App() {
     if (!error) {
       loadOrders();
     }
+  }
+
+  // Helper to render the 4 subscription cards (used both in Mandatory Gate & Upgrade Modal)
+  function renderSubscriptionPlansGrid(currentTier?: SubscriptionTierId | null) {
+    return (
+      <div>
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "center",
+            alignItems: "center",
+            gap: "8px",
+            marginBottom: "16px",
+            flexWrap: "wrap",
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => setBillingCycle("monthly")}
+            style={{
+              padding: "8px 16px",
+              borderRadius: "999px",
+              border: billingCycle === "monthly" ? "2px solid #0f5278" : "1px solid #cbd5e1",
+              backgroundColor: billingCycle === "monthly" ? "#0f5278" : "#ffffff",
+              color: billingCycle === "monthly" ? "#ffffff" : "#334155",
+              fontWeight: "bold",
+              fontSize: "12.5px",
+              cursor: "pointer",
+            }}
+          >
+            Monthly Billing
+          </button>
+          <button
+            type="button"
+            onClick={() => setBillingCycle("annual")}
+            style={{
+              padding: "8px 16px",
+              borderRadius: "999px",
+              border: billingCycle === "annual" ? "2px solid #15803d" : "1px solid #cbd5e1",
+              backgroundColor: billingCycle === "annual" ? "#dcfce7" : "#ffffff",
+              color: billingCycle === "annual" ? "#14532d" : "#334155",
+              fontWeight: "bold",
+              fontSize: "12.5px",
+              cursor: "pointer",
+            }}
+          >
+            Annual Plan (Save 10% – 25%)
+          </button>
+        </div>
+
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))",
+            gap: "12px",
+          }}
+        >
+          {SUBSCRIPTION_PLANS.map((plan) => {
+            const isSelected = selectedPlanToBuy === plan.id;
+            const isCurrent = currentTier === plan.id;
+            const discountedMonthly = Math.round(
+              plan.monthlyPrice * (1 - plan.annualDiscountPercent / 100)
+            );
+            const annualTotal = discountedMonthly * 12;
+
+            return (
+              <div
+                key={plan.id}
+                onClick={() => setSelectedPlanToBuy(plan.id)}
+                className="cm-card"
+                style={{
+                  backgroundColor: plan.theme.pageBg,
+                  border: isSelected
+                    ? `3px solid ${plan.theme.primaryDark}`
+                    : `2px solid ${plan.theme.border}`,
+                  borderRadius: "14px",
+                  padding: "14px",
+                  display: "flex",
+                  flexDirection: "column",
+                  justifyContent: "space-between",
+                  cursor: "pointer",
+                  boxShadow: isSelected ? "0 12px 24px rgba(0,0,0,0.12)" : "none",
+                }}
+              >
+                <div>
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      gap: "6px",
+                      marginBottom: "8px",
+                    }}
+                  >
+                    <span
+                      style={{
+                        backgroundColor: plan.theme.primaryDark,
+                        color: "#ffffff",
+                        fontSize: "11.5px",
+                        fontWeight: "bold",
+                        padding: "4px 10px",
+                        borderRadius: "999px",
+                      }}
+                    >
+                      {plan.name}
+                    </span>
+                    {isCurrent && (
+                      <span
+                        style={{
+                          backgroundColor: "#dcfce7",
+                          color: "#14532d",
+                          fontSize: "10.5px",
+                          fontWeight: "bold",
+                          padding: "2px 8px",
+                          borderRadius: "999px",
+                          border: "1px solid #86efac",
+                        }}
+                      >
+                        Active
+                      </span>
+                    )}
+                  </div>
+
+                  {billingCycle === "monthly" ? (
+                    <div style={{ marginBottom: "8px" }}>
+                      <div
+                        style={{
+                          fontSize: "21px",
+                          fontWeight: "bold",
+                          color: plan.theme.primaryDark,
+                        }}
+                      >
+                        LKR {plan.monthlyPrice.toLocaleString()}
+                        <span style={{ fontSize: "12px", fontWeight: "normal" }}> / month</span>
+                      </div>
+                      <div style={{ fontSize: "11px", color: plan.theme.muted, fontWeight: "bold" }}>
+                        {plan.annualDiscountPercent}% off on annual plan
+                      </div>
+                    </div>
+                  ) : (
+                    <div style={{ marginBottom: "8px" }}>
+                      <div
+                        style={{
+                          fontSize: "20px",
+                          fontWeight: "bold",
+                          color: plan.theme.primaryDark,
+                        }}
+                      >
+                        LKR {discountedMonthly.toLocaleString()}
+                        <span style={{ fontSize: "11.5px", fontWeight: "normal" }}> / mo</span>
+                      </div>
+                      <div style={{ fontSize: "11px", color: plan.theme.muted, fontWeight: "bold" }}>
+                        LKR {annualTotal.toLocaleString()}/yr ({plan.annualDiscountPercent}% OFF)
+                      </div>
+                    </div>
+                  )}
+
+                  <div
+                    style={{
+                      backgroundColor: "#ffffff",
+                      border: `1px solid ${plan.theme.border}`,
+                      borderRadius: "9px",
+                      padding: "8px 10px",
+                      fontSize: "12px",
+                      color: plan.theme.text,
+                      marginBottom: "10px",
+                      lineHeight: "1.6",
+                    }}
+                  >
+                    <div>
+                      <strong>Items Limit:</strong>{" "}
+                      {plan.maxItems === null ? "Unlimited Items" : `Only ${plan.maxItems} Items`}
+                    </div>
+                    <div>
+                      <strong>Commission:</strong>{" "}
+                      {plan.commissionPercent < 10
+                        ? `0${plan.commissionPercent}%`
+                        : `${plan.commissionPercent}%`}
+                    </div>
+                    <div>
+                      <strong>Speed:</strong> {plan.approvalSla}
+                    </div>
+                  </div>
+
+                  <div style={{ marginBottom: "12px" }}>
+                    <div
+                      style={{
+                        fontSize: "11px",
+                        fontWeight: "bold",
+                        color: plan.theme.primaryDark,
+                        marginBottom: "4px",
+                      }}
+                    >
+                      {plan.id === "platinum" || plan.id === "diamond"
+                        ? "Special VIP Benefits:"
+                        : "Included Features:"}
+                    </div>
+                    <ul
+                      style={{
+                        margin: 0,
+                        paddingLeft: "16px",
+                        fontSize: "11.5px",
+                        color: plan.theme.text,
+                        lineHeight: "1.55",
+                      }}
+                    >
+                      {plan.specialBenefits.map((b) => (
+                        <li key={b}>{b}</li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  className="cm-btn"
+                  disabled={activatingPlan}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setSelectedPlanToBuy(plan.id);
+                    handleActivateSubscription(plan.id);
+                  }}
+                  style={{
+                    width: "100%",
+                    padding: "9px 10px",
+                    borderRadius: "9px",
+                    border: "none",
+                    backgroundColor: plan.theme.primaryDark,
+                    color: "#ffffff",
+                    fontWeight: "bold",
+                    fontSize: "12.5px",
+                    cursor: "pointer",
+                  }}
+                >
+                  {activatingPlan && isSelected
+                    ? "Activating..."
+                    : isCurrent
+                    ? `Current Plan (${plan.name})`
+                    : `Select & Activate ${plan.name}`}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
   }
 
   // =========================================================================
@@ -2411,8 +3135,92 @@ export default function App() {
   }
 
   // =========================================================================
+  // 2B. MANDATORY SELLER SUBSCRIPTION GATE (If Seller has no active plan)
+  // =========================================================================
+  const activeSellerPlan = profile.role === "seller" ? getPlanById(profile.subscription_tier) : null;
+
+  if (profile.role === "seller" && !activeSellerPlan) {
+    return (
+      <div
+        style={{
+          minHeight: "100vh",
+          backgroundColor: "#f8fafc",
+          fontFamily: "sans-serif",
+          padding: "20px 16px",
+          color: "#1e293b",
+        }}
+      >
+        <style>{ANIMATION_STYLES}</style>
+
+        <div style={{ maxWidth: "980px", margin: "0 auto" }}>
+          <div
+            style={{
+              backgroundColor: "#ffffff",
+              border: "1px solid #cbd5e1",
+              borderRadius: "14px",
+              padding: "14px 18px",
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              flexWrap: "wrap",
+              gap: "10px",
+              marginBottom: "18px",
+            }}
+          >
+            <div>
+              <h2 style={{ margin: 0, color: "#0f5278", fontSize: "20px" }}>
+                CeylonMemo — Choose Your Seller Shop Plan
+              </h2>
+              <p style={{ margin: "3px 0 0", fontSize: "12.5px", color: "#475569" }}>
+                Signed in as <strong>{profile.shop_name || profile.full_name}</strong> • A shop
+                subscription plan is required before accessing your Seller dashboard.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleLogout}
+              style={{
+                padding: "7px 14px",
+                borderRadius: "8px",
+                border: "1px solid #cbd5e1",
+                backgroundColor: "#ffffff",
+                color: "#334155",
+                fontWeight: "bold",
+                fontSize: "12.5px",
+                cursor: "pointer",
+              }}
+            >
+              Sign Out
+            </button>
+          </div>
+
+          {planStatusMsg && (
+            <div
+              style={{
+                backgroundColor: "#fef9c3",
+                border: "1px solid #fde047",
+                color: "#713f12",
+                padding: "10px 14px",
+                borderRadius: "10px",
+                fontSize: "12.5px",
+                marginBottom: "14px",
+              }}
+            >
+              {planStatusMsg}
+            </div>
+          )}
+
+          {renderSubscriptionPlansGrid(null)}
+        </div>
+      </div>
+    );
+  }
+
+  // =========================================================================
   // 3. AUTHENTICATED MARKETPLACE DASHBOARD (Buyer / Seller / Admin)
   // =========================================================================
+  const theme = getRoleTheme(profile.role, profile.subscription_tier);
   const normalizedQuery = searchQuery.trim().toLowerCase();
 
   const allVerifiedSouvenirs = souvenirs.filter((s) => s.is_verified);
@@ -2461,8 +3269,28 @@ export default function App() {
       (profile.shop_name && ord.artisan_name.toLowerCase() === profile.shop_name.toLowerCase())
   );
 
+  const isSellerAtItemLimit =
+    profile.role === "seller" &&
+    activeSellerPlan !== null &&
+    activeSellerPlan.maxItems !== null &&
+    mySellerProducts.length >= activeSellerPlan.maxItems;
+
+  const activeThread =
+    chatThreads.find((t) => t.key === selectedThreadKey) || chatThreads[0] || null;
+  const activeThreadMessages = activeThread
+    ? chatMessages.filter((m) => m.thread_key === activeThread.key)
+    : [];
+
+  const previewAvatar = avatarFile
+    ? URL.createObjectURL(avatarFile)
+    : editAvatarUrl.trim() || profile.avatar_url || "";
+
   function renderCompactBuyerCard(item: Souvenir) {
     const soldCount = salesCountMap[item.id] || 0;
+    const itemThreadKey = `${session?.user.id || ""}__${item.seller_id || item.artisan_name}`;
+    const hasOrderedThisSeller = chatThreads.some(
+      (t) => t.key === itemThreadKey || t.peerName === item.artisan_name
+    );
 
     return (
       <div
@@ -2470,7 +3298,7 @@ export default function App() {
         className="cm-card"
         style={{
           backgroundColor: "#ffffff",
-          border: "1px solid #e2e8f0",
+          border: `1px solid ${BUYER_THEME.border}`,
           borderRadius: "10px",
           padding: "8px",
           display: "flex",
@@ -2489,7 +3317,7 @@ export default function App() {
                   height: "120px",
                   objectFit: "cover",
                   borderRadius: "7px",
-                  backgroundColor: "#f0f9ff",
+                  backgroundColor: BUYER_THEME.pageBg,
                   display: "block",
                 }}
               />
@@ -2499,8 +3327,8 @@ export default function App() {
                   width: "100%",
                   height: "120px",
                   borderRadius: "7px",
-                  backgroundColor: "#e0f2fe",
-                  color: "#0f5278",
+                  backgroundColor: BUYER_THEME.accentSoft,
+                  color: BUYER_THEME.primaryDark,
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
@@ -2517,7 +3345,7 @@ export default function App() {
             style={{
               fontSize: "12.5px",
               fontWeight: "bold",
-              color: "#0c3b57",
+              color: BUYER_THEME.text,
               lineHeight: "1.35",
               marginBottom: "4px",
               display: "-webkit-box",
@@ -2538,11 +3366,11 @@ export default function App() {
               marginBottom: "3px",
             }}
           >
-            <span style={{ fontSize: "13.5px", fontWeight: "bold", color: "#0284c7" }}>
+            <span style={{ fontSize: "13.5px", fontWeight: "bold", color: BUYER_THEME.primary }}>
               LKR {item.price.toLocaleString()}
             </span>
             {soldCount > 0 && (
-              <span style={{ fontSize: "10.5px", fontWeight: "bold", color: "#64748b" }}>
+              <span style={{ fontSize: "10.5px", fontWeight: "bold", color: BUYER_THEME.muted }}>
                 {soldCount} sold
               </span>
             )}
@@ -2551,7 +3379,7 @@ export default function App() {
           <div
             style={{
               fontSize: "11px",
-              color: "#64748b",
+              color: BUYER_THEME.muted,
               whiteSpace: "nowrap",
               overflow: "hidden",
               textOverflow: "ellipsis",
@@ -2581,7 +3409,7 @@ export default function App() {
                 padding: "6px 7px",
                 borderRadius: "7px",
                 border: "none",
-                backgroundColor: "#0f5278",
+                backgroundColor: BUYER_THEME.primaryDark,
                 color: "#ffffff",
                 fontWeight: "bold",
                 fontSize: "11.5px",
@@ -2591,22 +3419,29 @@ export default function App() {
               Order
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => openSellerChat(item.artisan_name)}
-            style={{
-              padding: "6px 8px",
-              borderRadius: "7px",
-              border: "1px solid #7dd3fc",
-              backgroundColor: "#e0f2fe",
-              color: "#0f5278",
-              fontWeight: "bold",
-              fontSize: "11.5px",
-              cursor: "pointer",
-            }}
-          >
-            Chat
-          </button>
+          {hasOrderedThisSeller && (
+            <button
+              type="button"
+              onClick={() => {
+                const matched = chatThreads.find(
+                  (t) => t.key === itemThreadKey || t.peerName === item.artisan_name
+                );
+                openOrderChat(matched?.key || itemThreadKey);
+              }}
+              style={{
+                padding: "6px 8px",
+                borderRadius: "7px",
+                border: `1px solid ${BUYER_THEME.border}`,
+                backgroundColor: BUYER_THEME.accentSoft,
+                color: BUYER_THEME.primaryDark,
+                fontWeight: "bold",
+                fontSize: "11.5px",
+                cursor: "pointer",
+              }}
+            >
+              Chat
+            </button>
+          )}
         </div>
       </div>
     );
@@ -2617,17 +3452,22 @@ export default function App() {
       ref={containerRef}
       style={{
         minHeight: "100vh",
-        backgroundColor: "#f0f9ff",
+        backgroundColor: theme.pageBg,
         fontFamily: "sans-serif",
         padding: "16px",
-        color: "#0c3b57",
+        color: theme.text,
       }}
     >
       <style>{ANIMATION_STYLES}</style>
 
       <div style={{ maxWidth: "960px", margin: "0 auto" }}>
+        {/* Top Role / Tier Header */}
         <div
           style={{
+            backgroundColor: "#ffffff",
+            border: `2px solid ${theme.border}`,
+            borderRadius: "14px",
+            padding: "12px 16px",
             display: "flex",
             justifyContent: "space-between",
             alignItems: "center",
@@ -2636,30 +3476,151 @@ export default function App() {
             marginBottom: "12px",
           }}
         >
-          <div>
-            <h2 style={{ margin: "0 0 2px", color: "#0f5278" }}>CeylonMemo</h2>
-            <p style={{ margin: 0, fontSize: "13px", color: "#475569" }}>
-              Signed in as{" "}
-              <strong>{profile.shop_name || profile.full_name || session.user.email}</strong> (
-              {profile.role.toUpperCase()})
-            </p>
+          <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+            {profile.avatar_url ? (
+              <img
+                src={profile.avatar_url}
+                alt={profile.full_name}
+                style={{
+                  width: "42px",
+                  height: "42px",
+                  borderRadius: "999px",
+                  objectFit: "cover",
+                  border: `2px solid ${theme.primary}`,
+                }}
+              />
+            ) : (
+              <div
+                style={{
+                  width: "42px",
+                  height: "42px",
+                  borderRadius: "999px",
+                  backgroundColor: theme.badgeBg,
+                  color: theme.badgeText,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  fontWeight: "bold",
+                  fontSize: "14px",
+                  border: `2px solid ${theme.primary}`,
+                }}
+              >
+                {getInitials(profile.full_name || profile.shop_name)}
+              </div>
+            )}
+            <div>
+              <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                <h2 style={{ margin: 0, color: theme.primaryDark, fontSize: "19px" }}>
+                  CeylonMemo
+                </h2>
+                <span
+                  style={{
+                    backgroundColor: theme.badgeBg,
+                    color: theme.badgeText,
+                    fontSize: "11px",
+                    fontWeight: "bold",
+                    padding: "2px 8px",
+                    borderRadius: "999px",
+                  }}
+                >
+                  {profile.role.toUpperCase()}
+                </span>
+                {profile.role === "seller" && activeSellerPlan && (
+                  <span
+                    style={{
+                      backgroundColor: activeSellerPlan.theme.primaryDark,
+                      color: "#ffffff",
+                      fontSize: "11px",
+                      fontWeight: "bold",
+                      padding: "2px 9px",
+                      borderRadius: "999px",
+                    }}
+                  >
+                    {activeSellerPlan.name}
+                  </span>
+                )}
+              </div>
+              <p style={{ margin: "2px 0 0", fontSize: "12.5px", color: theme.muted }}>
+                Signed in as{" "}
+                <strong>{profile.shop_name || profile.full_name || session.user.email}</strong>
+              </p>
+            </div>
           </div>
-          <button
-            type="button"
-            className="cm-btn"
-            onClick={handleLogout}
-            style={{
-              padding: "7px 14px",
-              borderRadius: "8px",
-              border: "1px solid #bae6fd",
-              backgroundColor: "#ffffff",
-              color: "#0f5278",
-              fontWeight: "bold",
-              cursor: "pointer",
-            }}
-          >
-            Sign Out
-          </button>
+
+          <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
+            {profile.role === "seller" && activeSellerPlan && (
+              <button
+                type="button"
+                className="cm-btn"
+                onClick={() => {
+                  setSelectedPlanToBuy(activeSellerPlan.id);
+                  setShowChangePlanModal(true);
+                }}
+                style={{
+                  padding: "7px 12px",
+                  borderRadius: "8px",
+                  border: "none",
+                  backgroundColor: activeSellerPlan.theme.primaryDark,
+                  color: "#ffffff",
+                  fontWeight: "bold",
+                  fontSize: "12px",
+                  cursor: "pointer",
+                }}
+              >
+                Upgrade / Change Plan
+              </button>
+            )}
+            <button
+              type="button"
+              className="cm-btn"
+              onClick={openProfileModal}
+              style={{
+                padding: "7px 13px",
+                borderRadius: "8px",
+                border: `1px solid ${theme.border}`,
+                backgroundColor: theme.accentSoft,
+                color: theme.primaryDark,
+                fontWeight: "bold",
+                fontSize: "12.5px",
+                cursor: "pointer",
+              }}
+            >
+              Edit Profile
+            </button>
+            <button
+              type="button"
+              onClick={openProfileWindow}
+              style={{
+                padding: "7px 11px",
+                borderRadius: "8px",
+                border: `1px solid ${theme.border}`,
+                backgroundColor: "#ffffff",
+                color: theme.primaryDark,
+                fontWeight: "bold",
+                fontSize: "12px",
+                cursor: "pointer",
+              }}
+            >
+              Pop-up View
+            </button>
+            <button
+              type="button"
+              className="cm-btn"
+              onClick={handleLogout}
+              style={{
+                padding: "7px 14px",
+                borderRadius: "8px",
+                border: `1px solid ${theme.border}`,
+                backgroundColor: "#ffffff",
+                color: theme.primaryDark,
+                fontWeight: "bold",
+                fontSize: "12.5px",
+                cursor: "pointer",
+              }}
+            >
+              Sign Out
+            </button>
+          </div>
         </div>
 
         <div
@@ -2679,7 +3640,7 @@ export default function App() {
         </div>
 
         {/* ===================================================================== */}
-        {/* BUYER PAGE                                                            */}
+        {/* BUYER PAGE (Nature Green Theme)                                       */}
         {/* ===================================================================== */}
         {profile.role === "buyer" && (
           <div>
@@ -2687,11 +3648,11 @@ export default function App() {
               className="cm-fade-up"
               style={{
                 backgroundColor: "#ffffff",
-                border: "1px solid #bae6fd",
+                border: `1px solid ${BUYER_THEME.border}`,
                 borderRadius: "14px",
                 padding: "14px",
                 marginBottom: "20px",
-                boxShadow: "0 4px 14px rgba(15, 82, 120, 0.06)",
+                boxShadow: "0 4px 14px rgba(22, 163, 74, 0.08)",
               }}
             >
               <div
@@ -2703,25 +3664,32 @@ export default function App() {
                   justifyContent: "space-between",
                 }}
               >
-                <div style={{ flex: "1 1 260px", display: "flex", gap: "8px", alignItems: "center" }}>
+                <div style={{ flex: "1 1 250px", display: "flex", gap: "8px", alignItems: "center" }}>
                   <input
                     type="text"
                     placeholder="Search crafts, Ceylon tea, spices, artisans, or cities..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    style={{ ...inputStyle, width: "100%" }}
+                    style={{
+                      ...compactInputStyle,
+                      width: "100%",
+                      borderColor: BUYER_THEME.border,
+                      backgroundColor: BUYER_THEME.pageBg,
+                      color: BUYER_THEME.text,
+                    }}
                   />
                   {searchQuery && (
                     <button
                       type="button"
                       onClick={() => setSearchQuery("")}
                       style={{
-                        padding: "9px 12px",
+                        padding: "8px 11px",
                         borderRadius: "8px",
-                        border: "1px solid #bae6fd",
-                        backgroundColor: "#e0f2fe",
-                        color: "#0f5278",
+                        border: `1px solid ${BUYER_THEME.border}`,
+                        backgroundColor: BUYER_THEME.accentSoft,
+                        color: BUYER_THEME.primaryDark,
                         fontWeight: "bold",
+                        fontSize: "12px",
                         cursor: "pointer",
                       }}
                     >
@@ -2734,46 +3702,29 @@ export default function App() {
                   <button
                     type="button"
                     className="cm-btn"
-                    onClick={openBuyerProfileWindow}
-                    style={{
-                      padding: "9px 13px",
-                      borderRadius: "10px",
-                      border: "1px solid #7dd3fc",
-                      backgroundColor: "#e0f2fe",
-                      color: "#0f5278",
-                      fontWeight: "bold",
-                      fontSize: "13px",
-                      cursor: "pointer",
-                    }}
-                  >
-                    Profile: {profile.full_name || "Buyer"}
-                  </button>
-
-                  <button
-                    type="button"
-                    className="cm-btn"
                     onClick={() => {
                       setShowChatDrawer(false);
+                      setShowProfileModal(false);
                       setShowNotifications((prev) => !prev);
                     }}
                     style={{
                       position: "relative",
-                      padding: "9px 13px",
-                      borderRadius: "10px",
-                      border: "1px solid #fde047",
-                      backgroundColor: "#fef9c3",
-                      color: "#713f12",
+                      padding: "8px 13px",
+                      borderRadius: "9px",
+                      border: `1px solid ${BUYER_THEME.border}`,
+                      backgroundColor: BUYER_THEME.accentSoft,
+                      color: BUYER_THEME.primaryDark,
                       fontWeight: "bold",
-                      fontSize: "13px",
+                      fontSize: "12.5px",
                       cursor: "pointer",
                     }}
                   >
-                    Notifications
+                    Order Notifications
                     {unreadCount > 0 && (
                       <span
                         style={{
                           marginLeft: "6px",
-                          backgroundColor: "#0f5278",
+                          backgroundColor: BUYER_THEME.primaryDark,
                           color: "#ffffff",
                           borderRadius: "999px",
                           padding: "1px 7px",
@@ -2788,30 +3739,31 @@ export default function App() {
                   <button
                     type="button"
                     className="cm-btn"
-                    onClick={() => openSellerChat()}
+                    onClick={() => openOrderChat()}
                     style={{
-                      padding: "9px 14px",
-                      borderRadius: "10px",
+                      padding: "8px 14px",
+                      borderRadius: "9px",
                       border: "none",
-                      backgroundColor: "#0f5278",
+                      backgroundColor: BUYER_THEME.primaryDark,
                       color: "#ffffff",
                       fontWeight: "bold",
-                      fontSize: "13px",
+                      fontSize: "12.5px",
                       cursor: "pointer",
                     }}
                   >
-                    Chat with Sellers
+                    Order Chat ({chatThreads.length})
                   </button>
                 </div>
               </div>
 
+              {/* Buyer Order-Only Notifications Drawer */}
               {showNotifications && (
                 <div
                   className="cm-modal-pop"
                   style={{
                     marginTop: "12px",
-                    border: "1px solid #fde047",
-                    backgroundColor: "#fefce8",
+                    border: `1px solid ${BUYER_THEME.border}`,
+                    backgroundColor: BUYER_THEME.pageBg,
                     borderRadius: "10px",
                     padding: "12px",
                   }}
@@ -2824,37 +3776,39 @@ export default function App() {
                       marginBottom: "8px",
                     }}
                   >
-                    <strong style={{ color: "#713f12", fontSize: "13.5px" }}>
-                      Buyer Notifications ({unreadCount} unread)
+                    <strong style={{ color: BUYER_THEME.primaryDark, fontSize: "13px" }}>
+                      My Order Notifications ({unreadCount} unread)
                     </strong>
                     <div style={{ display: "flex", gap: "8px" }}>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const allMap: Record<string, boolean> = {};
-                          buyerNotifications.forEach((n) => {
-                            allMap[n.id] = true;
-                          });
-                          setReadNotificationIds(allMap);
-                        }}
-                        style={{
-                          background: "none",
-                          border: "none",
-                          color: "#0284c7",
-                          textDecoration: "underline",
-                          fontSize: "12px",
-                          cursor: "pointer",
-                        }}
-                      >
-                        Mark all read
-                      </button>
+                      {buyerOrderNotifications.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const allMap: Record<string, boolean> = {};
+                            buyerOrderNotifications.forEach((n) => {
+                              allMap[n.id] = true;
+                            });
+                            setReadNotificationIds(allMap);
+                          }}
+                          style={{
+                            background: "none",
+                            border: "none",
+                            color: BUYER_THEME.primary,
+                            textDecoration: "underline",
+                            fontSize: "12px",
+                            cursor: "pointer",
+                          }}
+                        >
+                          Mark all read
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => setShowNotifications(false)}
                         style={{
                           background: "none",
                           border: "none",
-                          color: "#713f12",
+                          color: BUYER_THEME.primaryDark,
                           fontWeight: "bold",
                           cursor: "pointer",
                         }}
@@ -2863,13 +3817,13 @@ export default function App() {
                       </button>
                     </div>
                   </div>
-                  {buyerNotifications.length === 0 ? (
-                    <div style={{ fontSize: "12.5px", color: "#713f12" }}>
-                      No notifications yet.
+                  {buyerOrderNotifications.length === 0 ? (
+                    <div style={{ fontSize: "12.5px", color: BUYER_THEME.muted }}>
+                      No order notifications yet. Place a hotel delivery order to get updates here.
                     </div>
                   ) : (
                     <div style={{ display: "flex", flexDirection: "column", gap: "7px" }}>
-                      {buyerNotifications.map((n) => {
+                      {buyerOrderNotifications.map((n) => {
                         const isRead = !!readNotificationIds[n.id];
                         return (
                           <div
@@ -2880,14 +3834,20 @@ export default function App() {
                             style={{
                               padding: "8px 10px",
                               borderRadius: "8px",
-                              backgroundColor: isRead ? "#ffffff" : "#fef08a",
-                              border: "1px solid #fde047",
+                              backgroundColor: isRead ? "#ffffff" : BUYER_THEME.accentSoft,
+                              border: `1px solid ${BUYER_THEME.border}`,
                               cursor: "pointer",
                             }}
                           >
-                            <div style={{ fontSize: "13px", fontWeight: "bold", color: "#0f5278" }}>
+                            <div
+                              style={{
+                                fontSize: "12.5px",
+                                fontWeight: "bold",
+                                color: BUYER_THEME.primaryDark,
+                              }}
+                            >
                               {n.title}{" "}
-                              <span style={{ fontSize: "11px", color: "#713f12" }}>
+                              <span style={{ fontSize: "11px", color: BUYER_THEME.primary }}>
                                 [{n.badge}]
                               </span>
                             </div>
@@ -2905,7 +3865,7 @@ export default function App() {
                   style={{
                     fontSize: "12px",
                     fontWeight: "bold",
-                    color: "#0f5278",
+                    color: BUYER_THEME.primaryDark,
                     marginBottom: "7px",
                   }}
                 >
@@ -2921,10 +3881,11 @@ export default function App() {
                       borderRadius: "999px",
                       border:
                         selectedCategory === "All"
-                          ? "2px solid #0f5278"
-                          : "1px solid #7dd3fc",
-                      backgroundColor: selectedCategory === "All" ? "#fef08a" : "#e0f2fe",
-                      color: "#0f5278",
+                          ? `2px solid ${BUYER_THEME.primaryDark}`
+                          : `1px solid ${BUYER_THEME.border}`,
+                      backgroundColor:
+                        selectedCategory === "All" ? BUYER_THEME.accentHover : BUYER_THEME.accentSoft,
+                      color: BUYER_THEME.primaryDark,
                       fontWeight: "bold",
                       fontSize: "12px",
                       cursor: "pointer",
@@ -2943,9 +3904,11 @@ export default function App() {
                         style={{
                           padding: "5px 12px",
                           borderRadius: "999px",
-                          border: active ? "2px solid #0f5278" : "1px solid #7dd3fc",
-                          backgroundColor: active ? "#fef08a" : "#e0f2fe",
-                          color: "#0f5278",
+                          border: active
+                            ? `2px solid ${BUYER_THEME.primaryDark}`
+                            : `1px solid ${BUYER_THEME.border}`,
+                          backgroundColor: active ? BUYER_THEME.accentHover : BUYER_THEME.accentSoft,
+                          color: BUYER_THEME.primaryDark,
                           fontWeight: "bold",
                           fontSize: "12px",
                           cursor: "pointer",
@@ -2963,13 +3926,13 @@ export default function App() {
               <div
                 className="cm-modal-pop"
                 style={{
-                  border: "2px solid #0f5278",
+                  border: `2px solid ${BUYER_THEME.primaryDark}`,
                   borderRadius: "12px",
                   padding: "14px",
                   marginBottom: "20px",
                   backgroundColor: "#ffffff",
-                  color: "#0c3b57",
-                  boxShadow: "0 10px 24px rgba(15, 82, 120, 0.14)",
+                  color: BUYER_THEME.text,
+                  boxShadow: "0 10px 24px rgba(22, 163, 74, 0.14)",
                 }}
               >
                 <div
@@ -2979,7 +3942,7 @@ export default function App() {
                     alignItems: "center",
                   }}
                 >
-                  <h4 style={{ margin: 0, color: "#0f5278" }}>
+                  <h4 style={{ margin: 0, color: BUYER_THEME.primaryDark }}>
                     Hotel Delivery Order: {orderingItem.title}
                   </h4>
                   <button
@@ -2988,9 +3951,9 @@ export default function App() {
                     style={{
                       padding: "4px 10px",
                       borderRadius: "6px",
-                      border: "1px solid #bae6fd",
-                      backgroundColor: "#e0f2fe",
-                      color: "#0f5278",
+                      border: `1px solid ${BUYER_THEME.border}`,
+                      backgroundColor: BUYER_THEME.accentSoft,
+                      color: BUYER_THEME.primaryDark,
                       fontWeight: "bold",
                       cursor: "pointer",
                     }}
@@ -2999,7 +3962,7 @@ export default function App() {
                   </button>
                 </div>
                 <p style={{ fontSize: "12.5px", margin: "6px 0 10px" }}>
-                  Unit Price: <strong>LKR {orderingItem.price.toLocaleString()}</strong> • Artisan:{" "}
+                  Unit Price: <strong>LKR {orderingItem.price.toLocaleString()}</strong> • Seller:{" "}
                   <strong>{orderingItem.artisan_name}</strong>
                 </p>
 
@@ -3012,14 +3975,24 @@ export default function App() {
                     placeholder="Your Full Name (Tourist)"
                     value={touristName}
                     onChange={(e) => setTouristName(e.target.value)}
-                    style={compactInputStyle}
+                    style={{
+                      ...compactInputStyle,
+                      borderColor: BUYER_THEME.border,
+                      backgroundColor: BUYER_THEME.pageBg,
+                      color: BUYER_THEME.text,
+                    }}
                   />
                   <input
                     type="text"
                     placeholder="WhatsApp / Phone / Email"
                     value={touristContact}
                     onChange={(e) => setTouristContact(e.target.value)}
-                    style={compactInputStyle}
+                    style={{
+                      ...compactInputStyle,
+                      borderColor: BUYER_THEME.border,
+                      backgroundColor: BUYER_THEME.pageBg,
+                      color: BUYER_THEME.text,
+                    }}
                   />
                   <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
                     <input
@@ -3027,14 +4000,26 @@ export default function App() {
                       placeholder="Hotel / Resort Name in Sri Lanka"
                       value={hotelName}
                       onChange={(e) => setHotelName(e.target.value)}
-                      style={{ ...compactInputStyle, flex: "2 1 190px" }}
+                      style={{
+                        ...compactInputStyle,
+                        flex: "2 1 190px",
+                        borderColor: BUYER_THEME.border,
+                        backgroundColor: BUYER_THEME.pageBg,
+                        color: BUYER_THEME.text,
+                      }}
                     />
                     <input
                       type="text"
                       placeholder="Room No. (optional)"
                       value={roomNumber}
                       onChange={(e) => setRoomNumber(e.target.value)}
-                      style={{ ...compactInputStyle, flex: "1 1 100px" }}
+                      style={{
+                        ...compactInputStyle,
+                        flex: "1 1 100px",
+                        borderColor: BUYER_THEME.border,
+                        backgroundColor: BUYER_THEME.pageBg,
+                        color: BUYER_THEME.text,
+                      }}
                     />
                   </div>
                   <input
@@ -3044,14 +4029,24 @@ export default function App() {
                     placeholder="Quantity"
                     value={orderQty}
                     onChange={(e) => setOrderQty(e.target.value)}
-                    style={compactInputStyle}
+                    style={{
+                      ...compactInputStyle,
+                      borderColor: BUYER_THEME.border,
+                      backgroundColor: BUYER_THEME.pageBg,
+                      color: BUYER_THEME.text,
+                    }}
                   />
                   <input
                     type="text"
                     placeholder="Delivery time or gift note (optional)"
                     value={deliveryNotes}
                     onChange={(e) => setDeliveryNotes(e.target.value)}
-                    style={compactInputStyle}
+                    style={{
+                      ...compactInputStyle,
+                      borderColor: BUYER_THEME.border,
+                      backgroundColor: BUYER_THEME.pageBg,
+                      color: BUYER_THEME.text,
+                    }}
                   />
                   <button
                     type="submit"
@@ -3061,7 +4056,7 @@ export default function App() {
                       padding: "9px",
                       borderRadius: "8px",
                       border: "none",
-                      backgroundColor: "#0f5278",
+                      backgroundColor: BUYER_THEME.primaryDark,
                       color: "#ffffff",
                       fontWeight: "bold",
                       fontSize: "13px",
@@ -3089,7 +4084,7 @@ export default function App() {
                 className="cm-scroll-reveal"
                 style={{
                   backgroundColor: "#ffffff",
-                  border: "1px solid #bae6fd",
+                  border: `1px solid ${BUYER_THEME.border}`,
                   borderRadius: "12px",
                   padding: "20px",
                   textAlign: "center",
@@ -3113,7 +4108,7 @@ export default function App() {
                       className="cm-scroll-reveal"
                       style={{
                         backgroundColor: "#ffffff",
-                        border: "1px solid #bae6fd",
+                        border: `1px solid ${BUYER_THEME.border}`,
                         borderRadius: "14px",
                         padding: "12px",
                       }}
@@ -3129,7 +4124,7 @@ export default function App() {
                         }}
                       >
                         <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-                          <h4 style={{ margin: 0, color: "#0f5278", fontSize: "15px" }}>
+                          <h4 style={{ margin: 0, color: BUYER_THEME.primaryDark, fontSize: "15px" }}>
                             {group.category}
                           </h4>
                           <span className="cm-bestseller-badge">Best Selling</span>
@@ -3143,9 +4138,9 @@ export default function App() {
                             style={{
                               padding: "5px 11px",
                               borderRadius: "7px",
-                              border: "1px solid #7dd3fc",
-                              backgroundColor: "#e0f2fe",
-                              color: "#0f5278",
+                              border: `1px solid ${BUYER_THEME.border}`,
+                              backgroundColor: BUYER_THEME.accentSoft,
+                              color: BUYER_THEME.primaryDark,
                               fontWeight: "bold",
                               fontSize: "11.5px",
                               cursor: "pointer",
@@ -3172,10 +4167,10 @@ export default function App() {
                 style={{
                   marginTop: "22px",
                   backgroundColor: "#ffffff",
-                  border: "2px solid #fde047",
+                  border: `2px solid ${BUYER_THEME.border}`,
                   borderRadius: "14px",
                   padding: "14px",
-                  boxShadow: "0 8px 20px rgba(15, 82, 120, 0.08)",
+                  boxShadow: "0 8px 20px rgba(22, 163, 74, 0.08)",
                 }}
               >
                 <div
@@ -3189,7 +4184,7 @@ export default function App() {
                   }}
                 >
                   <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-                    <h4 style={{ margin: 0, color: "#0f5278", fontSize: "15px" }}>
+                    <h4 style={{ margin: 0, color: BUYER_THEME.primaryDark, fontSize: "15px" }}>
                       Most Popular Gift Boxes
                     </h4>
                     <span className="cm-bestseller-badge">Most Popular</span>
@@ -3203,9 +4198,9 @@ export default function App() {
                       style={{
                         padding: "5px 11px",
                         borderRadius: "7px",
-                        border: "1px solid #facc15",
-                        backgroundColor: "#fef08a",
-                        color: "#713f12",
+                        border: `1px solid ${BUYER_THEME.border}`,
+                        backgroundColor: BUYER_THEME.accentSoft,
+                        color: BUYER_THEME.primaryDark,
                         fontWeight: "bold",
                         fontSize: "11.5px",
                         cursor: "pointer",
@@ -3228,254 +4223,65 @@ export default function App() {
 
             {myBuyerOrders.length > 0 && (
               <div data-scroll-reveal="" className="cm-scroll-reveal" style={{ marginTop: "22px" }}>
-                <h4 style={{ margin: "0 0 10px", color: "#0f5278" }}>My Hotel Delivery Orders</h4>
+                <h4 style={{ margin: "0 0 10px", color: BUYER_THEME.primaryDark }}>
+                  My Hotel Delivery Orders
+                </h4>
                 <div className="cm-compact-grid">
-                  {myBuyerOrders.map((ord) => (
-                    <div
-                      key={ord.id}
-                      className="cm-card"
-                      style={{
-                        backgroundColor: "#ffffff",
-                        border: "1px solid #bae6fd",
-                        padding: "9px",
-                        borderRadius: "10px",
-                        fontSize: "12px",
-                      }}
-                    >
-                      <div style={{ fontWeight: "bold", color: "#0f5278", marginBottom: "3px" }}>
-                        {ord.item_title} × {ord.quantity}
-                      </div>
-                      <div style={{ fontWeight: "bold", color: "#0284c7", marginBottom: "3px" }}>
-                        LKR {ord.total_price.toLocaleString()}
-                      </div>
-                      <div style={{ color: "#334155", marginBottom: "3px" }}>
-                        Hotel: <strong>{ord.hotel_name}</strong>
-                        {ord.room_number ? ` (${ord.room_number})` : ""}
-                      </div>
-                      <div>
-                        Status: <strong>{ord.status}</strong>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {showProfileModal && (
-              <div
-                style={{
-                  position: "fixed",
-                  inset: 0,
-                  backgroundColor: "rgba(12, 59, 87, 0.55)",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  padding: "16px",
-                  zIndex: 60,
-                }}
-              >
-                <div
-                  className="cm-modal-pop"
-                  style={{
-                    width: "100%",
-                    maxWidth: "420px",
-                    backgroundColor: "#ffffff",
-                    borderRadius: "14px",
-                    border: "2px solid #bae6fd",
-                    padding: "18px",
-                  }}
-                >
-                  <div
-                    style={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                      marginBottom: "12px",
-                    }}
-                  >
-                    <h4 style={{ margin: 0, color: "#0f5278" }}>Buyer Profile</h4>
-                    <button
-                      type="button"
-                      onClick={() => setShowProfileModal(false)}
-                      style={{
-                        border: "none",
-                        backgroundColor: "#e0f2fe",
-                        color: "#0f5278",
-                        borderRadius: "6px",
-                        padding: "4px 9px",
-                        fontWeight: "bold",
-                        cursor: "pointer",
-                      }}
-                    >
-                      ✕
-                    </button>
-                  </div>
-                  <div style={{ fontSize: "13.5px", lineHeight: "1.7" }}>
-                    <div>
-                      <strong>Name:</strong> {profile.full_name || "—"}
-                    </div>
-                    <div>
-                      <strong>Email:</strong> {session.user.email}
-                    </div>
-                    <div>
-                      <strong>Phone / WhatsApp:</strong> {profile.phone || "—"}
-                    </div>
-                    <div>
-                      <strong>Role:</strong> Buyer (Tourist)
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {showChatDrawer && (
-              <div
-                style={{
-                  position: "fixed",
-                  inset: 0,
-                  backgroundColor: "rgba(12, 59, 87, 0.55)",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  padding: "16px",
-                  zIndex: 60,
-                }}
-              >
-                <div
-                  className="cm-modal-pop"
-                  style={{
-                    width: "100%",
-                    maxWidth: "460px",
-                    backgroundColor: "#ffffff",
-                    borderRadius: "14px",
-                    border: "2px solid #0f5278",
-                    overflow: "hidden",
-                    boxShadow: "0 16px 36px rgba(0,0,0,0.25)",
-                  }}
-                >
-                  <div
-                    style={{
-                      backgroundColor: "#0f5278",
-                      color: "#ffffff",
-                      padding: "12px 16px",
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                    }}
-                  >
-                    <div>
-                      <div style={{ fontWeight: "bold", fontSize: "15px" }}>Chat with Sellers</div>
-                      <div style={{ fontSize: "11.5px", color: "#bae6fd" }}>
-                        Direct artisan messages for hotel delivery
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setShowChatDrawer(false)}
-                      style={{
-                        border: "none",
-                        backgroundColor: "#fef9c3",
-                        color: "#0f5278",
-                        borderRadius: "6px",
-                        padding: "4px 9px",
-                        fontWeight: "bold",
-                        cursor: "pointer",
-                      }}
-                    >
-                      ✕
-                    </button>
-                  </div>
-
-                  <div style={{ padding: "14px" }}>
-                    <div style={{ marginBottom: "10px" }}>
-                      <label
+                  {myBuyerOrders.map((ord) => {
+                    const tKey = `${ord.buyer_id || session.user.id}__${ord.seller_id || ord.artisan_name}`;
+                    return (
+                      <div
+                        key={ord.id}
+                        className="cm-card"
                         style={{
-                          display: "block",
+                          backgroundColor: "#ffffff",
+                          border: `1px solid ${BUYER_THEME.border}`,
+                          padding: "9px",
+                          borderRadius: "10px",
                           fontSize: "12px",
-                          fontWeight: "bold",
-                          color: "#0f5278",
-                          marginBottom: "4px",
+                          display: "flex",
+                          flexDirection: "column",
+                          justifyContent: "space-between",
+                          gap: "6px",
                         }}
                       >
-                        Select Seller / Artisan:
-                      </label>
-                      <select
-                        value={activeChatArtisan}
-                        onChange={(e) => setActiveChatArtisan(e.target.value)}
-                        style={{ ...inputStyle, width: "100%" }}
-                      >
-                        {availableArtisans.map((art) => (
-                          <option key={art} value={art}>
-                            {art}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div
-                      style={{
-                        maxHeight: "230px",
-                        overflowY: "auto",
-                        backgroundColor: "#f0f9ff",
-                        border: "1px solid #bae6fd",
-                        borderRadius: "10px",
-                        padding: "10px",
-                        display: "flex",
-                        flexDirection: "column",
-                        gap: "8px",
-                        marginBottom: "10px",
-                      }}
-                    >
-                      {chatMessages.map((m) => {
-                        const isMine = m.sender === "buyer";
-                        return (
-                          <div
-                            key={m.id}
-                            style={{
-                              alignSelf: isMine ? "flex-end" : "flex-start",
-                              maxWidth: "82%",
-                              backgroundColor: isMine ? "#0f5278" : "#ffffff",
-                              color: isMine ? "#ffffff" : "#0c3b57",
-                              border: isMine ? "none" : "1px solid #bae6fd",
-                              borderRadius: "10px",
-                              padding: "8px 11px",
-                              fontSize: "12.5px",
-                            }}
-                          >
-                            <div style={{ fontSize: "10.5px", opacity: 0.75, marginBottom: "2px" }}>
-                              {isMine ? "You" : m.artisan_name} • {m.time}
-                            </div>
-                            <div style={{ lineHeight: "1.45" }}>{m.text}</div>
+                        <div>
+                          <div style={{ fontWeight: "bold", color: BUYER_THEME.primaryDark, marginBottom: "3px" }}>
+                            {ord.item_title} × {ord.quantity}
                           </div>
-                        );
-                      })}
-                    </div>
-
-                    <form onSubmit={handleSendChatMessage} style={{ display: "flex", gap: "8px" }}>
-                      <input
-                        type="text"
-                        placeholder="Write a message to the seller..."
-                        value={chatDraft}
-                        onChange={(e) => setChatDraft(e.target.value)}
-                        style={{ ...inputStyle, flex: 1 }}
-                      />
-                      <button
-                        type="submit"
-                        className="cm-btn"
-                        style={{
-                          padding: "10px 14px",
-                          borderRadius: "8px",
-                          border: "none",
-                          backgroundColor: "#0f5278",
-                          color: "#ffffff",
-                          fontWeight: "bold",
-                          cursor: "pointer",
-                        }}
-                      >
-                        Send
-                      </button>
-                    </form>
-                  </div>
+                          <div style={{ fontWeight: "bold", color: BUYER_THEME.primary, marginBottom: "3px" }}>
+                            LKR {ord.total_price.toLocaleString()}
+                          </div>
+                          <div style={{ color: "#334155", marginBottom: "2px" }}>
+                            Seller: <strong>{ord.artisan_name}</strong>
+                          </div>
+                          <div style={{ color: "#334155", marginBottom: "3px" }}>
+                            Hotel: <strong>{ord.hotel_name}</strong>
+                            {ord.room_number ? ` (${ord.room_number})` : ""}
+                          </div>
+                          <div>
+                            Status: <strong>{ord.status}</strong>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => openOrderChat(tKey)}
+                          style={{
+                            padding: "5px 8px",
+                            borderRadius: "7px",
+                            border: `1px solid ${BUYER_THEME.border}`,
+                            backgroundColor: BUYER_THEME.accentSoft,
+                            color: BUYER_THEME.primaryDark,
+                            fontWeight: "bold",
+                            fontSize: "11px",
+                            cursor: "pointer",
+                          }}
+                        >
+                          Chat Seller
+                        </button>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             )}
@@ -3483,21 +4289,150 @@ export default function App() {
         )}
 
         {/* ===================================================================== */}
-        {/* SELLER VIEW (Compact Form + Compact Product & Order Cards)            */}
+        {/* SELLER VIEW (Colored dynamically by Silver / Gold / Platinum / Diamond) */}
         {/* ===================================================================== */}
-        {profile.role === "seller" && (
+        {profile.role === "seller" && activeSellerPlan && (
           <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
+            {/* Active Subscription Summary Banner */}
             <div
               style={{
                 backgroundColor: "#ffffff",
-                border: "1px solid #bae6fd",
+                border: `2px solid ${activeSellerPlan.theme.border}`,
+                borderRadius: "14px",
+                padding: "12px 14px",
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                flexWrap: "wrap",
+                gap: "10px",
+              }}
+            >
+              <div>
+                <div
+                  style={{
+                    fontWeight: "bold",
+                    fontSize: "14px",
+                    color: activeSellerPlan.theme.primaryDark,
+                  }}
+                >
+                  {activeSellerPlan.name} •{" "}
+                  {activeSellerPlan.maxItems === null
+                    ? `${mySellerProducts.length} Items Listed (Unlimited)`
+                    : `${mySellerProducts.length} / ${activeSellerPlan.maxItems} Items Used`}
+                </div>
+                <div style={{ fontSize: "12px", color: activeSellerPlan.theme.muted }}>
+                  Commission:{" "}
+                  <strong>
+                    {activeSellerPlan.commissionPercent < 10
+                      ? `0${activeSellerPlan.commissionPercent}%`
+                      : `${activeSellerPlan.commissionPercent}%`}
+                  </strong>{" "}
+                  • <strong>{activeSellerPlan.approvalSla}</strong>
+                </div>
+              </div>
+
+              {(activeSellerPlan.id === "platinum" || activeSellerPlan.id === "diamond") && (
+                <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+                  {activeSellerPlan.specialBenefits.slice(2).map((benefit) => (
+                    <span
+                      key={benefit}
+                      style={{
+                        backgroundColor: activeSellerPlan.theme.accentSoft,
+                        border: `1px solid ${activeSellerPlan.theme.border}`,
+                        color: activeSellerPlan.theme.primaryDark,
+                        fontSize: "11px",
+                        fontWeight: "bold",
+                        padding: "3px 9px",
+                        borderRadius: "999px",
+                      }}
+                    >
+                      ★ {benefit}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div
+              style={{
+                backgroundColor: "#ffffff",
+                border: `1px solid ${activeSellerPlan.theme.border}`,
                 borderRadius: "14px",
                 padding: "14px",
               }}
             >
-              <h4 style={{ margin: "0 0 10px", color: "#0f5278", fontSize: "15px" }}>
-                List a New Product or Gift Box
-              </h4>
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  flexWrap: "wrap",
+                  gap: "8px",
+                  marginBottom: "10px",
+                }}
+              >
+                <h4 style={{ margin: 0, color: activeSellerPlan.theme.primaryDark, fontSize: "15px" }}>
+                  List a New Product or Gift Box
+                </h4>
+                <button
+                  type="button"
+                  className="cm-btn"
+                  onClick={() => openOrderChat()}
+                  style={{
+                    padding: "6px 12px",
+                    borderRadius: "8px",
+                    border: "none",
+                    backgroundColor: activeSellerPlan.theme.primaryDark,
+                    color: "#ffffff",
+                    fontWeight: "bold",
+                    fontSize: "12px",
+                    cursor: "pointer",
+                  }}
+                >
+                  Buyer Order Chat ({chatThreads.length})
+                </button>
+              </div>
+
+              {isSellerAtItemLimit && (
+                <div
+                  style={{
+                    backgroundColor: "#fee2e2",
+                    border: "1px solid #fca5a5",
+                    color: "#991b1b",
+                    padding: "9px 12px",
+                    borderRadius: "9px",
+                    fontSize: "12.5px",
+                    marginBottom: "10px",
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    flexWrap: "wrap",
+                    gap: "8px",
+                  }}
+                >
+                  <span>
+                    You have reached the <strong>{activeSellerPlan.maxItems}-item limit</strong> for{" "}
+                    <strong>{activeSellerPlan.name}</strong>.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowChangePlanModal(true)}
+                    style={{
+                      padding: "5px 10px",
+                      borderRadius: "7px",
+                      border: "none",
+                      backgroundColor: "#991b1b",
+                      color: "#ffffff",
+                      fontWeight: "bold",
+                      fontSize: "11.5px",
+                      cursor: "pointer",
+                    }}
+                  >
+                    Upgrade Plan
+                  </button>
+                </div>
+              )}
+
               <form
                 onSubmit={handleAddSouvenir}
                 style={{ display: "flex", flexDirection: "column", gap: "8px" }}
@@ -3508,12 +4443,24 @@ export default function App() {
                     placeholder="Product Title"
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
-                    style={{ ...compactInputStyle, flex: "2 1 200px" }}
+                    style={{
+                      ...compactInputStyle,
+                      flex: "2 1 200px",
+                      borderColor: activeSellerPlan.theme.border,
+                      backgroundColor: activeSellerPlan.theme.pageBg,
+                      color: activeSellerPlan.theme.text,
+                    }}
                   />
                   <select
                     value={category}
                     onChange={(e) => setCategory(e.target.value)}
-                    style={{ ...compactInputStyle, flex: "1 1 160px" }}
+                    style={{
+                      ...compactInputStyle,
+                      flex: "1 1 160px",
+                      borderColor: activeSellerPlan.theme.border,
+                      backgroundColor: activeSellerPlan.theme.pageBg,
+                      color: activeSellerPlan.theme.text,
+                    }}
                   >
                     {CATEGORIES.map((cat) => (
                       <option key={cat} value={cat}>
@@ -3529,28 +4476,52 @@ export default function App() {
                     placeholder="Price (LKR)"
                     value={price}
                     onChange={(e) => setPrice(e.target.value)}
-                    style={{ ...compactInputStyle, flex: "1 1 120px" }}
+                    style={{
+                      ...compactInputStyle,
+                      flex: "1 1 120px",
+                      borderColor: activeSellerPlan.theme.border,
+                      backgroundColor: activeSellerPlan.theme.pageBg,
+                      color: activeSellerPlan.theme.text,
+                    }}
                   />
                   <input
                     type="number"
                     placeholder="Stock Qty"
                     value={stockQty}
                     onChange={(e) => setStockQty(e.target.value)}
-                    style={{ ...compactInputStyle, width: "105px" }}
+                    style={{
+                      ...compactInputStyle,
+                      width: "105px",
+                      borderColor: activeSellerPlan.theme.border,
+                      backgroundColor: activeSellerPlan.theme.pageBg,
+                      color: activeSellerPlan.theme.text,
+                    }}
                   />
                   <input
                     type="text"
                     placeholder="Artisan / Shop Name"
                     value={artisanName}
                     onChange={(e) => setArtisanName(e.target.value)}
-                    style={{ ...compactInputStyle, flex: "1 1 150px" }}
+                    style={{
+                      ...compactInputStyle,
+                      flex: "1 1 150px",
+                      borderColor: activeSellerPlan.theme.border,
+                      backgroundColor: activeSellerPlan.theme.pageBg,
+                      color: activeSellerPlan.theme.text,
+                    }}
                   />
                   <input
                     type="text"
                     placeholder="Origin City"
                     value={originCity}
                     onChange={(e) => setOriginCity(e.target.value)}
-                    style={{ ...compactInputStyle, flex: "1 1 120px" }}
+                    style={{
+                      ...compactInputStyle,
+                      flex: "1 1 120px",
+                      borderColor: activeSellerPlan.theme.border,
+                      backgroundColor: activeSellerPlan.theme.pageBg,
+                      color: activeSellerPlan.theme.text,
+                    }}
                   />
                 </div>
 
@@ -3559,7 +4530,12 @@ export default function App() {
                   placeholder="Product Description, Materials, Dimensions, or Gift Box items..."
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
-                  style={compactInputStyle}
+                  style={{
+                    ...compactInputStyle,
+                    borderColor: activeSellerPlan.theme.border,
+                    backgroundColor: activeSellerPlan.theme.pageBg,
+                    color: activeSellerPlan.theme.text,
+                  }}
                 />
 
                 <div style={{ display: "flex", gap: "12px", flexWrap: "wrap", alignItems: "center", fontSize: "12px" }}>
@@ -3595,23 +4571,36 @@ export default function App() {
                 <button
                   type="submit"
                   className="cm-btn"
-                  disabled={uploading}
+                  disabled={uploading || isSellerAtItemLimit}
                   style={{
                     padding: "9px 14px",
                     borderRadius: "8px",
                     border: "none",
-                    backgroundColor: "#0f5278",
+                    backgroundColor: isSellerAtItemLimit
+                      ? "#94a3b8"
+                      : activeSellerPlan.theme.primaryDark,
                     color: "#ffffff",
                     fontWeight: "bold",
                     fontSize: "13px",
-                    cursor: "pointer",
+                    cursor: isSellerAtItemLimit ? "not-allowed" : "pointer",
                   }}
                 >
-                  {uploading ? "Uploading & Publishing..." : "Publish Product Listing"}
+                  {uploading
+                    ? "Uploading & Publishing..."
+                    : isSellerAtItemLimit
+                    ? `Item Limit Reached (${activeSellerPlan.maxItems} Max)`
+                    : "Publish Product Listing"}
                 </button>
               </form>
               {statusMsg && (
-                <p style={{ margin: "8px 0 0", fontSize: "12.5px", fontWeight: "bold", color: "#0f5278" }}>
+                <p
+                  style={{
+                    margin: "8px 0 0",
+                    fontSize: "12.5px",
+                    fontWeight: "bold",
+                    color: activeSellerPlan.theme.primaryDark,
+                  }}
+                >
                   {statusMsg}
                 </p>
               )}
@@ -3621,13 +4610,14 @@ export default function App() {
               <div
                 style={{
                   backgroundColor: "#ffffff",
-                  border: "1px solid #bae6fd",
+                  border: `1px solid ${activeSellerPlan.theme.border}`,
                   borderRadius: "14px",
                   padding: "12px",
                 }}
               >
-                <h4 style={{ margin: "0 0 10px", color: "#0f5278", fontSize: "15px" }}>
-                  My Listed Products ({mySellerProducts.length})
+                <h4 style={{ margin: "0 0 10px", color: activeSellerPlan.theme.primaryDark, fontSize: "15px" }}>
+                  My Listed Products ({mySellerProducts.length}
+                  {activeSellerPlan.maxItems !== null ? ` / ${activeSellerPlan.maxItems}` : ""})
                 </h4>
                 <div className="cm-compact-grid">
                   {mySellerProducts.map((item) => (
@@ -3636,7 +4626,7 @@ export default function App() {
                       className="cm-card"
                       style={{
                         backgroundColor: "#ffffff",
-                        border: "1px solid #e2e8f0",
+                        border: `1px solid ${activeSellerPlan.theme.border}`,
                         borderRadius: "10px",
                         padding: "8px",
                         display: "flex",
@@ -3664,8 +4654,8 @@ export default function App() {
                               width: "100%",
                               height: "110px",
                               borderRadius: "7px",
-                              backgroundColor: "#e0f2fe",
-                              color: "#0f5278",
+                              backgroundColor: activeSellerPlan.theme.accentSoft,
+                              color: activeSellerPlan.theme.primaryDark,
                               display: "flex",
                               alignItems: "center",
                               justifyContent: "center",
@@ -3681,7 +4671,7 @@ export default function App() {
                           style={{
                             fontSize: "12px",
                             fontWeight: "bold",
-                            color: "#0c3b57",
+                            color: activeSellerPlan.theme.text,
                             marginBottom: "3px",
                             whiteSpace: "nowrap",
                             overflow: "hidden",
@@ -3690,10 +4680,17 @@ export default function App() {
                         >
                           {item.title}
                         </div>
-                        <div style={{ fontSize: "13px", fontWeight: "bold", color: "#0284c7", marginBottom: "3px" }}>
+                        <div
+                          style={{
+                            fontSize: "13px",
+                            fontWeight: "bold",
+                            color: activeSellerPlan.theme.primaryDark,
+                            marginBottom: "3px",
+                          }}
+                        >
                           LKR {item.price.toLocaleString()}
                         </div>
-                        <div style={{ fontSize: "11px", color: "#64748b", marginBottom: "6px" }}>
+                        <div style={{ fontSize: "11px", color: activeSellerPlan.theme.muted, marginBottom: "6px" }}>
                           Stock: {item.stock_qty}
                         </div>
                       </div>
@@ -3711,80 +4708,124 @@ export default function App() {
             <div
               style={{
                 backgroundColor: "#ffffff",
-                border: "1px solid #bae6fd",
+                border: `1px solid ${activeSellerPlan.theme.border}`,
                 borderRadius: "14px",
                 padding: "12px",
               }}
             >
-              <h4 style={{ margin: "0 0 10px", color: "#0f5278", fontSize: "15px" }}>
+              <h4 style={{ margin: "0 0 10px", color: activeSellerPlan.theme.primaryDark, fontSize: "15px" }}>
                 Hotel Delivery Orders ({mySellerOrders.length})
               </h4>
               {mySellerOrders.length === 0 ? (
-                <p style={{ margin: 0, fontSize: "12.5px", color: "#64748b" }}>
+                <p style={{ margin: 0, fontSize: "12.5px", color: activeSellerPlan.theme.muted }}>
                   No hotel delivery orders placed yet.
                 </p>
               ) : (
                 <div className="cm-compact-grid">
-                  {mySellerOrders.map((ord) => (
-                    <div
-                      key={ord.id}
-                      className="cm-card"
-                      style={{
-                        backgroundColor: "#f8fcff",
-                        border: "1px solid #bae6fd",
-                        padding: "9px",
-                        borderRadius: "10px",
-                        fontSize: "11.5px",
-                        display: "flex",
-                        flexDirection: "column",
-                        justifyContent: "space-between",
-                        gap: "6px",
-                      }}
-                    >
-                      <div>
-                        <div style={{ fontWeight: "bold", color: "#0f5278", marginBottom: "3px" }}>
-                          {ord.item_title} × {ord.quantity}
-                        </div>
-                        <div style={{ fontWeight: "bold", color: "#0284c7", marginBottom: "3px" }}>
-                          LKR {ord.total_price.toLocaleString()}
-                        </div>
-                        <div style={{ color: "#334155", marginBottom: "2px" }}>
-                          Hotel: <strong>{ord.hotel_name}</strong>
-                          {ord.room_number ? ` (${ord.room_number})` : ""}
-                        </div>
-                        <div style={{ color: "#64748b", marginBottom: "4px" }}>
-                          {ord.tourist_name} • {ord.tourist_contact}
-                        </div>
+                  {mySellerOrders.map((ord) => {
+                    const tKey = `${ord.buyer_id || ord.tourist_name}__${
+                      ord.seller_id || profile.shop_name || session.user.id
+                    }`;
+                    return (
+                      <div
+                        key={ord.id}
+                        className="cm-card"
+                        style={{
+                          backgroundColor: activeSellerPlan.theme.pageBg,
+                          border: `1px solid ${activeSellerPlan.theme.border}`,
+                          padding: "9px",
+                          borderRadius: "10px",
+                          fontSize: "11.5px",
+                          display: "flex",
+                          flexDirection: "column",
+                          justifyContent: "space-between",
+                          gap: "6px",
+                        }}
+                      >
                         <div>
-                          Status: <strong>{ord.status}</strong>
+                          <div
+                            style={{
+                              fontWeight: "bold",
+                              color: activeSellerPlan.theme.primaryDark,
+                              marginBottom: "3px",
+                            }}
+                          >
+                            {ord.item_title} × {ord.quantity}
+                          </div>
+                          <div
+                            style={{
+                              fontWeight: "bold",
+                              color: activeSellerPlan.theme.text,
+                              marginBottom: "3px",
+                            }}
+                          >
+                            LKR {ord.total_price.toLocaleString()}
+                          </div>
+                          <div style={{ color: "#334155", marginBottom: "2px" }}>
+                            Hotel: <strong>{ord.hotel_name}</strong>
+                            {ord.room_number ? ` (${ord.room_number})` : ""}
+                          </div>
+                          <div style={{ color: activeSellerPlan.theme.muted, marginBottom: "4px" }}>
+                            Buyer: <strong>{ord.tourist_name}</strong> ({ord.tourist_contact})
+                          </div>
+                          <div>
+                            Status: <strong>{ord.status}</strong>
+                          </div>
+                        </div>
+
+                        <div style={{ display: "flex", gap: "4px", flexWrap: "wrap" }}>
+                          <button
+                            type="button"
+                            onClick={() => handleUpdateOrderStatus(ord.id, "Confirmed")}
+                            style={{
+                              ...miniActionBtnStyle,
+                              borderColor: activeSellerPlan.theme.border,
+                              backgroundColor: activeSellerPlan.theme.accentSoft,
+                              color: activeSellerPlan.theme.primaryDark,
+                            }}
+                          >
+                            Confirm
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleUpdateOrderStatus(ord.id, "Out for Hotel Delivery")}
+                            style={{
+                              ...miniActionBtnStyle,
+                              borderColor: activeSellerPlan.theme.border,
+                              backgroundColor: activeSellerPlan.theme.accentSoft,
+                              color: activeSellerPlan.theme.primaryDark,
+                            }}
+                          >
+                            Delivering
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleUpdateOrderStatus(ord.id, "Delivered")}
+                            style={{
+                              ...miniActionBtnStyle,
+                              borderColor: activeSellerPlan.theme.border,
+                              backgroundColor: activeSellerPlan.theme.accentSoft,
+                              color: activeSellerPlan.theme.primaryDark,
+                            }}
+                          >
+                            Done
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openOrderChat(tKey)}
+                            style={{
+                              ...miniActionBtnStyle,
+                              backgroundColor: activeSellerPlan.theme.primaryDark,
+                              color: "#ffffff",
+                              border: "none",
+                            }}
+                          >
+                            Chat Buyer
+                          </button>
                         </div>
                       </div>
-
-                      <div style={{ display: "flex", gap: "4px", flexWrap: "wrap" }}>
-                        <button
-                          type="button"
-                          onClick={() => handleUpdateOrderStatus(ord.id, "Confirmed")}
-                          style={miniActionBtnStyle}
-                        >
-                          Confirm
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleUpdateOrderStatus(ord.id, "Out for Hotel Delivery")}
-                          style={miniActionBtnStyle}
-                        >
-                          Delivering
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleUpdateOrderStatus(ord.id, "Delivered")}
-                          style={miniActionBtnStyle}
-                        >
-                          Done
-                        </button>
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -3792,23 +4833,23 @@ export default function App() {
         )}
 
         {/* ===================================================================== */}
-        {/* ADMIN VIEW (Compact Verification Cards & Compact Order Cards)         */}
+        {/* ADMIN VIEW (Sky Blue Theme)                                           */}
         {/* ===================================================================== */}
         {profile.role === "admin" && (
           <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
             <div
               style={{
                 backgroundColor: "#ffffff",
-                border: "1px solid #bae6fd",
+                border: `1px solid ${ADMIN_THEME.border}`,
                 borderRadius: "14px",
                 padding: "12px",
               }}
             >
-              <h4 style={{ margin: "0 0 10px", color: "#0f5278", fontSize: "15px" }}>
+              <h4 style={{ margin: "0 0 10px", color: ADMIN_THEME.primaryDark, fontSize: "15px" }}>
                 Admin Product &amp; Seller Verification ({souvenirs.length})
               </h4>
               {souvenirs.length === 0 ? (
-                <p style={{ margin: 0, fontSize: "12.5px", color: "#64748b" }}>
+                <p style={{ margin: 0, fontSize: "12.5px", color: ADMIN_THEME.muted }}>
                   No products submitted yet.
                 </p>
               ) : (
@@ -3819,7 +4860,7 @@ export default function App() {
                       className="cm-card"
                       style={{
                         backgroundColor: "#ffffff",
-                        border: "1px solid #e2e8f0",
+                        border: `1px solid ${ADMIN_THEME.border}`,
                         borderRadius: "10px",
                         padding: "8px",
                         display: "flex",
@@ -3848,8 +4889,8 @@ export default function App() {
                               width: "100%",
                               height: "110px",
                               borderRadius: "7px",
-                              backgroundColor: "#e0f2fe",
-                              color: "#0f5278",
+                              backgroundColor: ADMIN_THEME.accentSoft,
+                              color: ADMIN_THEME.primaryDark,
                               display: "flex",
                               alignItems: "center",
                               justifyContent: "center",
@@ -3866,7 +4907,7 @@ export default function App() {
                           style={{
                             fontSize: "12px",
                             fontWeight: "bold",
-                            color: "#0c3b57",
+                            color: ADMIN_THEME.text,
                             marginBottom: "2px",
                             whiteSpace: "nowrap",
                             overflow: "hidden",
@@ -3875,13 +4916,13 @@ export default function App() {
                         >
                           {item.title}
                         </div>
-                        <div style={{ fontSize: "12.5px", fontWeight: "bold", color: "#0284c7", marginBottom: "2px" }}>
+                        <div style={{ fontSize: "12.5px", fontWeight: "bold", color: ADMIN_THEME.primary, marginBottom: "2px" }}>
                           LKR {item.price.toLocaleString()}
                         </div>
                         <div
                           style={{
                             fontSize: "11px",
-                            color: "#64748b",
+                            color: ADMIN_THEME.muted,
                             whiteSpace: "nowrap",
                             overflow: "hidden",
                             textOverflow: "ellipsis",
@@ -3905,7 +4946,7 @@ export default function App() {
                           padding: "6px 8px",
                           borderRadius: "7px",
                           border: "none",
-                          backgroundColor: item.is_verified ? "#fef08a" : "#0f5278",
+                          backgroundColor: item.is_verified ? "#fef08a" : ADMIN_THEME.primaryDark,
                           color: item.is_verified ? "#713f12" : "#ffffff",
                           fontWeight: "bold",
                           fontSize: "11.5px",
@@ -3923,16 +4964,16 @@ export default function App() {
             <div
               style={{
                 backgroundColor: "#ffffff",
-                border: "1px solid #bae6fd",
+                border: `1px solid ${ADMIN_THEME.border}`,
                 borderRadius: "14px",
                 padding: "12px",
               }}
             >
-              <h4 style={{ margin: "0 0 10px", color: "#0f5278", fontSize: "15px" }}>
+              <h4 style={{ margin: "0 0 10px", color: ADMIN_THEME.primaryDark, fontSize: "15px" }}>
                 Hotel Delivery Orders ({orders.length})
               </h4>
               {orders.length === 0 ? (
-                <p style={{ margin: 0, fontSize: "12.5px", color: "#64748b" }}>
+                <p style={{ margin: 0, fontSize: "12.5px", color: ADMIN_THEME.muted }}>
                   No hotel delivery orders placed yet.
                 </p>
               ) : (
@@ -3942,24 +4983,24 @@ export default function App() {
                       key={ord.id}
                       className="cm-card"
                       style={{
-                        backgroundColor: "#f8fcff",
-                        border: "1px solid #bae6fd",
+                        backgroundColor: ADMIN_THEME.pageBg,
+                        border: `1px solid ${ADMIN_THEME.border}`,
                         padding: "9px",
                         borderRadius: "10px",
                         fontSize: "11.5px",
                       }}
                     >
-                      <div style={{ fontWeight: "bold", color: "#0f5278", marginBottom: "3px" }}>
+                      <div style={{ fontWeight: "bold", color: ADMIN_THEME.primaryDark, marginBottom: "3px" }}>
                         {ord.item_title} × {ord.quantity}
                       </div>
-                      <div style={{ fontWeight: "bold", color: "#0284c7", marginBottom: "3px" }}>
+                      <div style={{ fontWeight: "bold", color: ADMIN_THEME.primary, marginBottom: "3px" }}>
                         LKR {ord.total_price.toLocaleString()}
                       </div>
                       <div style={{ color: "#334155", marginBottom: "2px" }}>
                         Hotel: <strong>{ord.hotel_name}</strong>
                         {ord.room_number ? ` (${ord.room_number})` : ""}
                       </div>
-                      <div style={{ color: "#64748b", marginBottom: "3px" }}>
+                      <div style={{ color: ADMIN_THEME.muted, marginBottom: "3px" }}>
                         {ord.tourist_name} • {ord.artisan_name}
                       </div>
                       <div>
@@ -3969,6 +5010,488 @@ export default function App() {
                   ))}
                 </div>
               )}
+            </div>
+          </div>
+        )}
+
+        {/* ===================================================================== */}
+        {/* UPGRADE / CHANGE SELLER SUBSCRIPTION PLAN MODAL                       */}
+        {/* ===================================================================== */}
+        {showChangePlanModal && profile.role === "seller" && (
+          <div
+            style={{
+              position: "fixed",
+              inset: 0,
+              backgroundColor: "rgba(15, 23, 42, 0.6)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              padding: "16px",
+              zIndex: 65,
+              overflowY: "auto",
+            }}
+          >
+            <div
+              className="cm-modal-pop"
+              style={{
+                width: "100%",
+                maxWidth: "940px",
+                backgroundColor: "#ffffff",
+                borderRadius: "16px",
+                border: `2px solid ${theme.border}`,
+                padding: "18px",
+                boxShadow: "0 20px 44px rgba(0, 0, 0, 0.28)",
+                margin: "auto",
+              }}
+            >
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  marginBottom: "12px",
+                }}
+              >
+                <div>
+                  <h3 style={{ margin: 0, color: theme.primaryDark }}>
+                    Upgrade or Switch Your Seller Shop Plan
+                  </h3>
+                  <div style={{ fontSize: "12px", color: theme.muted }}>
+                    Your Seller dashboard theme &amp; limits update immediately upon activation.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowChangePlanModal(false)}
+                  style={{
+                    border: `1px solid ${theme.border}`,
+                    backgroundColor: theme.accentSoft,
+                    color: theme.primaryDark,
+                    borderRadius: "8px",
+                    padding: "5px 10px",
+                    fontWeight: "bold",
+                    cursor: "pointer",
+                  }}
+                >
+                  ✕
+                </button>
+              </div>
+
+              {renderSubscriptionPlansGrid(profile.subscription_tier)}
+            </div>
+          </div>
+        )}
+
+        {/* ===================================================================== */}
+        {/* SHARED PROFILE MODAL (Buyer, Seller & Admin)                          */}
+        {/* ===================================================================== */}
+        {showProfileModal && (
+          <div
+            style={{
+              position: "fixed",
+              inset: 0,
+              backgroundColor: "rgba(15, 23, 42, 0.55)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              padding: "16px",
+              zIndex: 60,
+              overflowY: "auto",
+            }}
+          >
+            <div
+              className="cm-modal-pop"
+              style={{
+                width: "100%",
+                maxWidth: "460px",
+                backgroundColor: "#ffffff",
+                borderRadius: "16px",
+                border: `2px solid ${theme.border}`,
+                overflow: "hidden",
+                boxShadow: "0 18px 40px rgba(0, 0, 0, 0.25)",
+                margin: "auto",
+              }}
+            >
+              <div
+                style={{
+                  backgroundColor: theme.primaryDark,
+                  color: "#ffffff",
+                  padding: "14px 18px",
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                }}
+              >
+                <div>
+                  <div style={{ fontWeight: "bold", fontSize: "16px" }}>
+                    {profile.role.toUpperCase()} Profile Settings
+                  </div>
+                  <div style={{ fontSize: "11.5px", opacity: 0.88 }}>{session.user.email}</div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowProfileModal(false)}
+                  style={{
+                    border: "none",
+                    backgroundColor: "#ffffff",
+                    color: theme.primaryDark,
+                    borderRadius: "7px",
+                    padding: "4px 9px",
+                    fontWeight: "bold",
+                    cursor: "pointer",
+                  }}
+                >
+                  ✕
+                </button>
+              </div>
+
+              <form
+                onSubmit={handleSaveProfile}
+                style={{ padding: "16px 18px", display: "flex", flexDirection: "column", gap: "10px" }}
+              >
+                <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+                  {previewAvatar ? (
+                    <img
+                      src={previewAvatar}
+                      alt="Profile Preview"
+                      style={{
+                        width: "60px",
+                        height: "60px",
+                        borderRadius: "999px",
+                        objectFit: "cover",
+                        border: `2px solid ${theme.primary}`,
+                      }}
+                    />
+                  ) : (
+                    <div
+                      style={{
+                        width: "60px",
+                        height: "60px",
+                        borderRadius: "999px",
+                        backgroundColor: theme.badgeBg,
+                        color: theme.badgeText,
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        fontWeight: "bold",
+                        fontSize: "18px",
+                        border: `2px solid ${theme.primary}`,
+                      }}
+                    >
+                      {getInitials(editFullName || profile.full_name || profile.shop_name)}
+                    </div>
+                  )}
+
+                  <div style={{ flex: 1 }}>
+                    <label style={{ fontSize: "12px", fontWeight: "bold", color: theme.primaryDark }}>
+                      Profile Picture:
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={(e) => setAvatarFile(e.target.files?.[0] || null)}
+                        style={{ display: "block", marginTop: "4px", fontSize: "11.5px" }}
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                <input
+                  type="text"
+                  placeholder="Profile Picture URL (optional)"
+                  value={editAvatarUrl}
+                  onChange={(e) => setEditAvatarUrl(e.target.value)}
+                  style={{
+                    ...compactInputStyle,
+                    borderColor: theme.border,
+                    backgroundColor: theme.pageBg,
+                    color: theme.text,
+                  }}
+                />
+
+                <input
+                  type="text"
+                  placeholder="Full Name"
+                  value={editFullName}
+                  onChange={(e) => setEditFullName(e.target.value)}
+                  style={{
+                    ...compactInputStyle,
+                    borderColor: theme.border,
+                    backgroundColor: theme.pageBg,
+                    color: theme.text,
+                  }}
+                />
+
+                {profile.role === "seller" && (
+                  <input
+                    type="text"
+                    placeholder="Artisan / Shop Name"
+                    value={editShopName}
+                    onChange={(e) => setEditShopName(e.target.value)}
+                    style={{
+                      ...compactInputStyle,
+                      borderColor: theme.border,
+                      backgroundColor: theme.pageBg,
+                      color: theme.text,
+                    }}
+                  />
+                )}
+
+                <input
+                  type="text"
+                  placeholder="WhatsApp / Phone Number"
+                  value={editPhone}
+                  onChange={(e) => setEditPhone(e.target.value)}
+                  style={{
+                    ...compactInputStyle,
+                    borderColor: theme.border,
+                    backgroundColor: theme.pageBg,
+                    color: theme.text,
+                  }}
+                />
+
+                <input
+                  type="text"
+                  placeholder="City / Town (e.g. Colombo, Kandy, Galle)"
+                  value={editCity}
+                  onChange={(e) => setEditCity(e.target.value)}
+                  style={{
+                    ...compactInputStyle,
+                    borderColor: theme.border,
+                    backgroundColor: theme.pageBg,
+                    color: theme.text,
+                  }}
+                />
+
+                <button
+                  type="submit"
+                  className="cm-btn"
+                  disabled={savingProfile}
+                  style={{
+                    padding: "10px",
+                    borderRadius: "8px",
+                    border: "none",
+                    backgroundColor: theme.primaryDark,
+                    color: "#ffffff",
+                    fontWeight: "bold",
+                    fontSize: "13px",
+                    cursor: "pointer",
+                  }}
+                >
+                  {savingProfile ? "Saving Profile..." : "Save Profile Changes"}
+                </button>
+
+                {profileStatusMsg && (
+                  <p
+                    style={{
+                      margin: 0,
+                      fontSize: "12.5px",
+                      fontWeight: "bold",
+                      color: theme.primaryDark,
+                    }}
+                  >
+                    {profileStatusMsg}
+                  </p>
+                )}
+              </form>
+            </div>
+          </div>
+        )}
+
+        {/* ===================================================================== */}
+        {/* ORDER-LINKED CHAT DRAWER (Only Order Partners: Buyer <-> Seller)     */}
+        {/* ===================================================================== */}
+        {showChatDrawer && (
+          <div
+            style={{
+              position: "fixed",
+              inset: 0,
+              backgroundColor: "rgba(15, 23, 42, 0.55)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              padding: "16px",
+              zIndex: 60,
+            }}
+          >
+            <div
+              className="cm-modal-pop"
+              style={{
+                width: "100%",
+                maxWidth: "460px",
+                backgroundColor: "#ffffff",
+                borderRadius: "14px",
+                border: `2px solid ${theme.primaryDark}`,
+                overflow: "hidden",
+                boxShadow: "0 16px 36px rgba(0,0,0,0.25)",
+              }}
+            >
+              <div
+                style={{
+                  backgroundColor: theme.primaryDark,
+                  color: "#ffffff",
+                  padding: "12px 16px",
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                }}
+              >
+                <div>
+                  <div style={{ fontWeight: "bold", fontSize: "15px" }}>
+                    {profile.role === "seller" ? "Buyer Order Chat" : "Seller Order Chat"}
+                  </div>
+                  <div style={{ fontSize: "11.5px", opacity: 0.88 }}>
+                    Chat available only for placed hotel delivery orders
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowChatDrawer(false)}
+                  style={{
+                    border: "none",
+                    backgroundColor: "#ffffff",
+                    color: theme.primaryDark,
+                    borderRadius: "6px",
+                    padding: "4px 9px",
+                    fontWeight: "bold",
+                    cursor: "pointer",
+                  }}
+                >
+                  ✕
+                </button>
+              </div>
+
+              <div style={{ padding: "14px" }}>
+                {chatThreads.length === 0 ? (
+                  <div
+                    style={{
+                      padding: "16px",
+                      borderRadius: "10px",
+                      backgroundColor: theme.pageBg,
+                      border: `1px solid ${theme.border}`,
+                      fontSize: "12.5px",
+                      color: theme.muted,
+                      textAlign: "center",
+                    }}
+                  >
+                    {profile.role === "buyer"
+                      ? "You haven't placed any orders yet. Place an order to chat with that seller."
+                      : "No buyer orders yet. Once a buyer orders from you, you can chat with them here."}
+                  </div>
+                ) : (
+                  <>
+                    <div style={{ marginBottom: "10px" }}>
+                      <label
+                        style={{
+                          display: "block",
+                          fontSize: "12px",
+                          fontWeight: "bold",
+                          color: theme.primaryDark,
+                          marginBottom: "4px",
+                        }}
+                      >
+                        Select Order Conversation ({chatThreads.length}):
+                      </label>
+                      <select
+                        value={activeThread?.key || ""}
+                        onChange={(e) => setSelectedThreadKey(e.target.value)}
+                        style={{
+                          ...compactInputStyle,
+                          width: "100%",
+                          borderColor: theme.border,
+                          backgroundColor: theme.pageBg,
+                          color: theme.text,
+                        }}
+                      >
+                        {chatThreads.map((th) => (
+                          <option key={th.key} value={th.key}>
+                            {th.peerName} — {th.itemTitle} ({th.hotelName})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div
+                      style={{
+                        maxHeight: "220px",
+                        overflowY: "auto",
+                        backgroundColor: theme.pageBg,
+                        border: `1px solid ${theme.border}`,
+                        borderRadius: "10px",
+                        padding: "10px",
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: "8px",
+                        marginBottom: "10px",
+                      }}
+                    >
+                      {activeThreadMessages.length === 0 ? (
+                        <div style={{ fontSize: "12px", color: theme.muted, textAlign: "center" }}>
+                          Start chatting with <strong>{activeThread?.peerName}</strong> about{" "}
+                          <strong>{activeThread?.itemTitle}</strong>.
+                        </div>
+                      ) : (
+                        activeThreadMessages.map((m) => {
+                          const isMine =
+                            (profile.role === "seller" && m.sender_role === "seller") ||
+                            (profile.role !== "seller" && m.sender_role === "buyer");
+                          return (
+                            <div
+                              key={m.id}
+                              style={{
+                                alignSelf: isMine ? "flex-end" : "flex-start",
+                                maxWidth: "82%",
+                                backgroundColor: isMine ? theme.primaryDark : "#ffffff",
+                                color: isMine ? "#ffffff" : theme.text,
+                                border: isMine ? "none" : `1px solid ${theme.border}`,
+                                borderRadius: "10px",
+                                padding: "8px 11px",
+                                fontSize: "12.5px",
+                              }}
+                            >
+                              <div style={{ fontSize: "10.5px", opacity: 0.78, marginBottom: "2px" }}>
+                                {isMine ? "You" : m.sender_name} • {m.time}
+                              </div>
+                              <div style={{ lineHeight: "1.45" }}>{m.text}</div>
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+
+                    <form onSubmit={handleSendChatMessage} style={{ display: "flex", gap: "8px" }}>
+                      <input
+                        type="text"
+                        placeholder={`Message ${activeThread?.peerName || "order partner"}...`}
+                        value={chatDraft}
+                        onChange={(e) => setChatDraft(e.target.value)}
+                        style={{
+                          ...compactInputStyle,
+                          flex: 1,
+                          borderColor: theme.border,
+                          backgroundColor: theme.pageBg,
+                          color: theme.text,
+                        }}
+                      />
+                      <button
+                        type="submit"
+                        className="cm-btn"
+                        style={{
+                          padding: "8px 14px",
+                          borderRadius: "8px",
+                          border: "none",
+                          backgroundColor: theme.primaryDark,
+                          color: "#ffffff",
+                          fontWeight: "bold",
+                          fontSize: "12.5px",
+                          cursor: "pointer",
+                        }}
+                      >
+                        Send
+                      </button>
+                    </form>
+                  </>
+                )}
+              </div>
             </div>
           </div>
         )}
@@ -3989,18 +5512,18 @@ const inputStyle: React.CSSProperties = {
 const compactInputStyle: React.CSSProperties = {
   padding: "8px 10px",
   borderRadius: "8px",
-  border: "1px solid #7dd3fc",
-  backgroundColor: "#f0f9ff",
-  color: "#0c3b57",
+  border: "1px solid #cbd5e1",
+  backgroundColor: "#f8fafc",
+  color: "#0f172a",
   fontSize: "12.5px",
 };
 
 const miniActionBtnStyle: React.CSSProperties = {
   padding: "4px 7px",
   borderRadius: "6px",
-  border: "1px solid #7dd3fc",
-  backgroundColor: "#e0f2fe",
-  color: "#0f5278",
+  border: "1px solid #cbd5e1",
+  backgroundColor: "#f1f5f9",
+  color: "#0f172a",
   fontWeight: "bold",
   fontSize: "10.5px",
   cursor: "pointer",
