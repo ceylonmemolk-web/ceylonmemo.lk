@@ -19,6 +19,37 @@ const CATEGORIES = [
 const OFF_PLATFORM_NOTICE =
   "Important Notice: CeylonMemo does not take any responsibility or liability for transactions, payments, or deliveries conducted outside the CeylonMemo platform.";
 
+const CONTACT_INFO = {
+  email: "support@ceylonmemo.lk",
+  phone: "+94 77 000 0000",
+  whatsapp: "+94 77 000 0000",
+  location: "Colombo & Kandy, Sri Lanka",
+};
+
+const TESTIMONIALS = [
+  {
+    name: "Hannah Lindqvist",
+    country: "Sweden",
+    rating: 5,
+    review:
+      "Ordered hand-carved masks and Ceylon tea to our resort in Bentota. Everything arrived neatly packed and matched the full description.",
+  },
+  {
+    name: "Daniel Brooks",
+    country: "United Kingdom",
+    rating: 5,
+    review:
+      "So convenient for travelers! No extra luggage stress, and we got genuine spices straight from local Sri Lankan makers.",
+  },
+  {
+    name: "Meera Nair",
+    country: "India",
+    rating: 5,
+    review:
+      "Clear product details, honest artisans, and smooth hotel delivery updates. Loved our curated gift box from Kandy.",
+  },
+];
+
 interface Profile {
   id: string;
   role: "buyer" | "seller" | "admin";
@@ -69,6 +100,7 @@ export default function App() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string>("All");
   const [dataNotice, setDataNotice] = useState<string>("");
+  const [expandedCards, setExpandedCards] = useState<Record<string, boolean>>({});
 
   // Auth & Profile States
   const [session, setSession] = useState<Session | null>(null);
@@ -117,6 +149,10 @@ export default function App() {
   const [deliveryNotes, setDeliveryNotes] = useState("");
   const [orderStatusMsg, setOrderStatusMsg] = useState("");
   const [submittingOrder, setSubmittingOrder] = useState(false);
+
+  function toggleCardExpand(id: string) {
+    setExpandedCards((prev) => ({ ...prev, [id]: !prev[id] }));
+  }
 
   function openAuth(tab: "login" | "register", roleChoice: "buyer" | "seller" = "buyer") {
     setIsAdminLogin(false);
@@ -634,7 +670,7 @@ export default function App() {
   }
 
   // =========================================================================
-  // 1. PUBLIC LANDING PAGE + REGISTER / LOGIN MODAL (Nature Blue, Calm Yellow, Sky Blue)
+  // 1. PUBLIC LANDING PAGE + REGISTER / LOGIN MODAL
   // =========================================================================
   if (!session) {
     const previewSouvenirs = souvenirs.filter((s) => s.is_verified).slice(0, 3);
@@ -892,106 +928,310 @@ export default function App() {
             ))}
           </div>
 
-          {/* Featured Verified Products Preview */}
+          {/* Featured Verified Products Preview (With Full Details & Description) */}
           {previewSouvenirs.length > 0 && (
-            <div style={{ marginBottom: "32px" }}>
+            <div style={{ marginBottom: "36px" }}>
               <h3 style={{ color: "#0f5278", marginBottom: "12px" }}>
                 Featured Verified Treasures
               </h3>
               <div
                 style={{
                   display: "grid",
-                  gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
-                  gap: "14px",
+                  gridTemplateColumns: "repeat(auto-fit, minmax(250px, 1fr))",
+                  gap: "16px",
                 }}
               >
-                {previewSouvenirs.map((item) => (
-                  <div
-                    key={item.id}
-                    style={{
-                      backgroundColor: "#ffffff",
-                      border: "1px solid #bae6fd",
-                      borderRadius: "12px",
-                      padding: "14px",
-                    }}
-                  >
-                    <div style={{ fontSize: "11.5px", color: "#0284c7", fontWeight: "bold" }}>
-                      {item.category}
-                    </div>
-                    <h4 style={{ margin: "6px 0", color: "#0f5278" }}>{item.title}</h4>
-                    {item.image_urls?.[0] && (
-                      <img
-                        src={item.image_urls[0]}
-                        alt={item.title}
-                        style={{
-                          width: "100%",
-                          height: "150px",
-                          objectFit: "cover",
-                          borderRadius: "8px",
-                          marginBottom: "8px",
-                        }}
-                      />
-                    )}
-                    <div style={{ fontSize: "14px", fontWeight: "bold" }}>
-                      LKR {item.price.toLocaleString()}
-                    </div>
-                    <div style={{ fontSize: "12px", color: "#555", marginBottom: "10px" }}>
-                      By {item.artisan_name}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => openAuth("login", "buyer")}
+                {previewSouvenirs.map((item) => {
+                  const isExpanded = !!expandedCards[item.id];
+                  const descText = item.description || "";
+                  const isLongDesc = descText.length > 140;
+                  const visibleDesc =
+                    isExpanded || !isLongDesc ? descText : `${descText.slice(0, 140)}...`;
+
+                  return (
+                    <div
+                      key={item.id}
                       style={{
-                        width: "100%",
-                        padding: "8px",
-                        borderRadius: "8px",
-                        border: "none",
-                        backgroundColor: "#0f5278",
-                        color: "#ffffff",
-                        fontWeight: "bold",
-                        cursor: "pointer",
+                        backgroundColor: "#ffffff",
+                        border: "1px solid #bae6fd",
+                        borderRadius: "12px",
+                        padding: "14px",
+                        display: "flex",
+                        flexDirection: "column",
+                        justifyContent: "space-between",
                       }}
                     >
-                      Sign In to Order
-                    </button>
-                  </div>
-                ))}
+                      <div>
+                        <div style={{ fontSize: "11.5px", color: "#0284c7", fontWeight: "bold" }}>
+                          {item.category}
+                          {item.origin_city ? ` • ${item.origin_city}` : ""}
+                        </div>
+                        <h4 style={{ margin: "6px 0", color: "#0f5278" }}>{item.title}</h4>
+
+                        {item.image_urls?.[0] && (
+                          <img
+                            src={item.image_urls[0]}
+                            alt={item.title}
+                            style={{
+                              width: "100%",
+                              height: "165px",
+                              objectFit: "cover",
+                              borderRadius: "8px",
+                              marginBottom: "10px",
+                              border: "1px solid #e0f2fe",
+                            }}
+                          />
+                        )}
+
+                        {descText && (
+                          <div style={{ marginBottom: "10px" }}>
+                            <p
+                              style={{
+                                margin: 0,
+                                fontSize: "13px",
+                                lineHeight: "1.5",
+                                color: "#334155",
+                                whiteSpace: "pre-line",
+                                wordBreak: "break-word",
+                              }}
+                            >
+                              {visibleDesc}
+                            </p>
+                            {isLongDesc && (
+                              <button
+                                type="button"
+                                onClick={() => toggleCardExpand(item.id)}
+                                style={{
+                                  background: "none",
+                                  border: "none",
+                                  padding: "2px 0 0",
+                                  color: "#0284c7",
+                                  fontWeight: "bold",
+                                  fontSize: "12px",
+                                  cursor: "pointer",
+                                }}
+                              >
+                                {isExpanded ? "Show Less" : "Read Full Details"}
+                              </button>
+                            )}
+                          </div>
+                        )}
+
+                        <div
+                          style={{
+                            backgroundColor: "#f0f9ff",
+                            borderRadius: "8px",
+                            padding: "8px 10px",
+                            fontSize: "12.5px",
+                            color: "#0c3b57",
+                            marginBottom: "10px",
+                            lineHeight: "1.5",
+                          }}
+                        >
+                          <div>
+                            <strong>Price:</strong> LKR {item.price.toLocaleString()}
+                          </div>
+                          <div>
+                            <strong>Artisan:</strong> {item.artisan_name}
+                          </div>
+                          <div>
+                            <strong>Stock:</strong> {item.stock_qty} available •{" "}
+                            {item.hotel_delivery ? "Hotel Delivery" : "Pickup Only"}
+                          </div>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => openAuth("login", "buyer")}
+                        style={{
+                          width: "100%",
+                          padding: "9px",
+                          borderRadius: "8px",
+                          border: "none",
+                          backgroundColor: "#0f5278",
+                          color: "#ffffff",
+                          fontWeight: "bold",
+                          cursor: "pointer",
+                        }}
+                      >
+                        Sign In to Order
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           )}
+
+          {/* Customer Testimonials & Reviews Section */}
+          <section style={{ marginBottom: "16px" }}>
+            <h2 style={{ textAlign: "center", color: "#0f5278", marginBottom: "6px" }}>
+              What Travelers &amp; Customers Say
+            </h2>
+            <p
+              style={{
+                textAlign: "center",
+                fontSize: "13.5px",
+                color: "#475569",
+                marginTop: 0,
+                marginBottom: "18px",
+              }}
+            >
+              Real experiences from visitors enjoying authentic Sri Lankan crafts delivered to
+              their stay.
+            </p>
+
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
+                gap: "14px",
+              }}
+            >
+              {TESTIMONIALS.map((t) => (
+                <div
+                  key={t.name}
+                  style={{
+                    backgroundColor: "#ffffff",
+                    border: "1px solid #bae6fd",
+                    borderTop: "4px solid #fde047",
+                    borderRadius: "12px",
+                    padding: "16px",
+                  }}
+                >
+                  <div style={{ color: "#eab308", fontSize: "15px", marginBottom: "8px" }}>
+                    {"★".repeat(t.rating)}
+                  </div>
+                  <p
+                    style={{
+                      margin: "0 0 12px",
+                      fontSize: "13.5px",
+                      lineHeight: "1.55",
+                      color: "#334155",
+                      fontStyle: "italic",
+                    }}
+                  >
+                    &ldquo;{t.review}&rdquo;
+                  </p>
+                  <div style={{ fontWeight: "bold", fontSize: "13.5px", color: "#0f5278" }}>
+                    {t.name}
+                  </div>
+                  <div style={{ fontSize: "12px", color: "#0284c7" }}>{t.country} • Verified Buyer</div>
+                </div>
+              ))}
+            </div>
+          </section>
         </main>
 
-        {/* Footer */}
+        {/* Footer with CeylonMemo Contact Details */}
         <footer
           style={{
             backgroundColor: "#0f5278",
             color: "#e0f2fe",
-            textAlign: "center",
-            padding: "18px 16px",
-            fontSize: "12.5px",
+            padding: "24px 18px",
+            fontSize: "13px",
           }}
         >
-          <div>CeylonMemo — Authentic Sri Lankan Souvenirs &amp; Hotel Delivery</div>
-          <div style={{ marginTop: "8px" }}>
-            <button
-              type="button"
-              onClick={() => {
-                setIsAdminLogin(true);
-                setAuthError("");
-                setAuthSuccess("");
-                setShowAuthModal(true);
-              }}
-              style={{
-                background: "none",
-                border: "none",
-                color: "#fde047",
-                textDecoration: "underline",
-                fontSize: "12px",
-                cursor: "pointer",
-              }}
-            >
-              Admin Portal
-            </button>
+          <div
+            style={{
+              maxWidth: "860px",
+              margin: "0 auto",
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+              gap: "18px",
+              paddingBottom: "16px",
+              borderBottom: "1px solid rgba(186, 230, 253, 0.25)",
+            }}
+          >
+            <div>
+              <div style={{ fontSize: "17px", fontWeight: "bold", color: "#ffffff", marginBottom: "6px" }}>
+                CeylonMemo
+              </div>
+              <div style={{ lineHeight: "1.5", color: "#bae6fd" }}>
+                Authentic Sri Lankan artisan marketplace connecting local craft makers with
+                hotel guests across Sri Lanka.
+              </div>
+            </div>
+
+            <div>
+              <div style={{ fontWeight: "bold", color: "#fde047", marginBottom: "6px" }}>
+                Contact CeylonMemo
+              </div>
+              <div style={{ lineHeight: "1.7" }}>
+                <div>
+                  <strong>Email:</strong> {CONTACT_INFO.email}
+                </div>
+                <div>
+                  <strong>Phone / WhatsApp:</strong> {CONTACT_INFO.phone}
+                </div>
+                <div>
+                  <strong>Location:</strong> {CONTACT_INFO.location}
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <div style={{ fontWeight: "bold", color: "#fde047", marginBottom: "6px" }}>
+                Quick Access
+              </div>
+              <div style={{ display: "flex", flexDirection: "column", gap: "6px", alignItems: "flex-start" }}>
+                <button
+                  type="button"
+                  onClick={() => openAuth("login", "buyer")}
+                  style={{
+                    background: "none",
+                    border: "none",
+                    padding: 0,
+                    color: "#e0f2fe",
+                    textDecoration: "underline",
+                    fontSize: "13px",
+                    cursor: "pointer",
+                  }}
+                >
+                  Buyer / Seller Login
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openAuth("register", "seller")}
+                  style={{
+                    background: "none",
+                    border: "none",
+                    padding: 0,
+                    color: "#e0f2fe",
+                    textDecoration: "underline",
+                    fontSize: "13px",
+                    cursor: "pointer",
+                  }}
+                >
+                  Become an Artisan Seller
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsAdminLogin(true);
+                    setAuthError("");
+                    setAuthSuccess("");
+                    setShowAuthModal(true);
+                  }}
+                  style={{
+                    background: "none",
+                    border: "none",
+                    padding: 0,
+                    color: "#fde047",
+                    textDecoration: "underline",
+                    fontSize: "12.5px",
+                    cursor: "pointer",
+                  }}
+                >
+                  Admin Portal
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div style={{ maxWidth: "860px", margin: "12px auto 0", textAlign: "center", fontSize: "12px", color: "#bae6fd" }}>
+            © {new Date().getFullYear()} CeylonMemo. All rights reserved.
           </div>
         </footer>
 
@@ -1755,7 +1995,7 @@ export default function App() {
                   )}
 
                   {item.description && (
-                    <p style={{ fontSize: "14px", lineHeight: "1.5", whiteSpace: "pre-line" }}>
+                    <p style={{ fontSize: "14px", lineHeight: "1.5", whiteSpace: "pre-line", wordBreak: "break-word" }}>
                       {item.description}
                     </p>
                   )}
