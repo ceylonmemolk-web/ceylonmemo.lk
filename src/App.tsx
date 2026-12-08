@@ -30,9 +30,27 @@ interface Souvenir {
   is_verified: boolean;
 }
 
+interface Order {
+  id: string;
+  souvenir_id: string | null;
+  item_title: string;
+  artisan_name: string;
+  unit_price: number;
+  quantity: number;
+  total_price: number;
+  tourist_name: string;
+  tourist_contact: string;
+  hotel_name: string;
+  room_number: string;
+  delivery_notes: string;
+  status: string;
+  created_at: string;
+}
+
 export default function App() {
   const [role, setRole] = useState<"buyer" | "seller" | "admin">("buyer");
   const [souvenirs, setSouvenirs] = useState<Souvenir[]>([]);
+  const [orders, setOrders] = useState<Order[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string>("All");
 
   // Seller Form States
@@ -49,6 +67,17 @@ export default function App() {
   const [uploading, setUploading] = useState(false);
   const [statusMsg, setStatusMsg] = useState("");
 
+  // Hotel Delivery Order Modal/Form States
+  const [orderingItem, setOrderingItem] = useState<Souvenir | null>(null);
+  const [touristName, setTouristName] = useState("");
+  const [touristContact, setTouristContact] = useState("");
+  const [hotelName, setHotelName] = useState("");
+  const [roomNumber, setRoomNumber] = useState("");
+  const [orderQty, setOrderQty] = useState("1");
+  const [deliveryNotes, setDeliveryNotes] = useState("");
+  const [orderStatusMsg, setOrderStatusMsg] = useState("");
+  const [submittingOrder, setSubmittingOrder] = useState(false);
+
   async function loadSouvenirs() {
     const { data, error } = await supabase
       .from("souvenirs")
@@ -60,8 +89,20 @@ export default function App() {
     }
   }
 
+  async function loadOrders() {
+    const { data, error } = await supabase
+      .from("orders")
+      .select("*")
+      .order("created_at", { ascending: false });
+
+    if (!error && data) {
+      setOrders(data);
+    }
+  }
+
   useEffect(() => {
     loadSouvenirs();
+    loadOrders();
   }, []);
 
   async function uploadMediaFile(file: File, folder: string): Promise<string | null> {
@@ -157,6 +198,74 @@ export default function App() {
     }
   }
 
+  function openOrderForm(item: Souvenir) {
+    setOrderingItem(item);
+    setOrderQty("1");
+    setOrderStatusMsg("");
+  }
+
+  async function handlePlaceOrder(e: React.FormEvent) {
+    e.preventDefault();
+    if (!orderingItem) return;
+
+    const qty = Math.max(1, parseInt(orderQty, 10) || 1);
+    if (!touristName.trim() || !touristContact.trim() || !hotelName.trim()) {
+      setOrderStatusMsg("Please enter your name, contact/WhatsApp, and hotel name.");
+      return;
+    }
+
+    setSubmittingOrder(true);
+    setOrderStatusMsg("");
+
+    try {
+      const totalPrice = orderingItem.price * qty;
+      const { error } = await supabase.from("orders").insert([
+        {
+          souvenir_id: orderingItem.id,
+          item_title: orderingItem.title,
+          artisan_name: orderingItem.artisan_name,
+          unit_price: orderingItem.price,
+          quantity: qty,
+          total_price: totalPrice,
+          tourist_name: touristName.trim(),
+          tourist_contact: touristContact.trim(),
+          hotel_name: hotelName.trim(),
+          room_number: roomNumber.trim(),
+          delivery_notes: deliveryNotes.trim(),
+          status: "Pending",
+        },
+      ]);
+
+      if (error) {
+        setOrderStatusMsg("Error placing order: " + error.message);
+      } else {
+        setOrderStatusMsg(
+          `Hotel delivery order placed for ${hotelName.trim()}! Total: LKR ${totalPrice.toLocaleString()}`
+        );
+        setTouristName("");
+        setTouristContact("");
+        setHotelName("");
+        setRoomNumber("");
+        setOrderQty("1");
+        setDeliveryNotes("");
+        loadOrders();
+      }
+    } finally {
+      setSubmittingOrder(false);
+    }
+  }
+
+  async function handleUpdateOrderStatus(orderId: string, newStatus: string) {
+    const { error } = await supabase
+      .from("orders")
+      .update({ status: newStatus })
+      .eq("id", orderId);
+
+    if (!error) {
+      loadOrders();
+    }
+  }
+
   const verifiedSouvenirs = souvenirs.filter(
     (s) => s.is_verified && (selectedCategory === "All" || s.category === selectedCategory)
   );
@@ -189,6 +298,81 @@ export default function App() {
               ))}
             </select>
           </div>
+
+          {orderingItem && (
+            <div
+              style={{
+                border: "2px solid #0f766e",
+                borderRadius: "10px",
+                padding: "14px",
+                marginBottom: "18px",
+                backgroundColor: "#f8fafc",
+                color: "#111",
+              }}
+            >
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <h4 style={{ margin: 0 }}>Hotel Delivery Order: {orderingItem.title}</h4>
+                <button onClick={() => setOrderingItem(null)}>Close</button>
+              </div>
+              <p style={{ fontSize: "13px", margin: "6px 0 12px" }}>
+                Unit Price: <strong>LKR {orderingItem.price.toLocaleString()}</strong> • Artisan:{" "}
+                <strong>{orderingItem.artisan_name}</strong>
+              </p>
+
+              <form onSubmit={handlePlaceOrder} style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                <input
+                  type="text"
+                  placeholder="Your Full Name (Tourist)"
+                  value={touristName}
+                  onChange={(e) => setTouristName(e.target.value)}
+                />
+                <input
+                  type="text"
+                  placeholder="WhatsApp / Phone / Email"
+                  value={touristContact}
+                  onChange={(e) => setTouristContact(e.target.value)}
+                />
+                <div style={{ display: "flex", gap: "8px" }}>
+                  <input
+                    type="text"
+                    placeholder="Hotel / Resort Name in Sri Lanka"
+                    value={hotelName}
+                    onChange={(e) => setHotelName(e.target.value)}
+                    style={{ flex: 2 }}
+                  />
+                  <input
+                    type="text"
+                    placeholder="Room No. (optional)"
+                    value={roomNumber}
+                    onChange={(e) => setRoomNumber(e.target.value)}
+                    style={{ flex: 1 }}
+                  />
+                </div>
+                <input
+                  type="number"
+                  min="1"
+                  max={Math.max(1, orderingItem.stock_qty)}
+                  placeholder="Quantity"
+                  value={orderQty}
+                  onChange={(e) => setOrderQty(e.target.value)}
+                />
+                <input
+                  type="text"
+                  placeholder="Delivery time or gift note (optional)"
+                  value={deliveryNotes}
+                  onChange={(e) => setDeliveryNotes(e.target.value)}
+                />
+                <button type="submit" disabled={submittingOrder}>
+                  {submittingOrder
+                    ? "Placing Order..."
+                    : `Confirm Hotel Order (LKR ${(
+                        orderingItem.price * Math.max(1, parseInt(orderQty, 10) || 1)
+                      ).toLocaleString()})`}
+                </button>
+              </form>
+              {orderStatusMsg && <p style={{ marginTop: "8px", fontWeight: "bold" }}>{orderStatusMsg}</p>}
+            </div>
+          )}
 
           {verifiedSouvenirs.length === 0 ? (
             <p>No verified products available in this category yet. Please check back soon!</p>
@@ -251,6 +435,12 @@ export default function App() {
                     Artisan / Store: <strong>{item.artisan_name}</strong> &nbsp;|&nbsp;
                     {item.hotel_delivery ? "Hotel Delivery Available" : "Pickup Only"}
                   </div>
+
+                  {item.hotel_delivery && (
+                    <button style={{ marginTop: "10px" }} onClick={() => openOrderForm(item)}>
+                      Order for Hotel Delivery
+                    </button>
+                  )}
                 </div>
               ))}
             </div>
@@ -368,7 +558,11 @@ export default function App() {
                 style={{ border: "1px solid #ccc", padding: "12px", borderRadius: "8px", marginBottom: "10px" }}
               >
                 <strong>{item.title}</strong> [{item.category}] — {item.artisan_name} (LKR {item.price})
-                {item.origin_city && <div>Origin: {item.origin_city} | Stock: {item.stock_qty}</div>}
+                {item.origin_city && (
+                  <div>
+                    Origin: {item.origin_city} | Stock: {item.stock_qty}
+                  </div>
+                )}
                 {item.description && <p style={{ fontSize: "13px" }}>{item.description}</p>}
                 {item.image_urls?.length > 0 && (
                   <div style={{ display: "flex", gap: "6px", margin: "6px 0" }}>
@@ -381,6 +575,41 @@ export default function App() {
                 <button style={{ marginTop: "8px" }} onClick={() => handleToggleVerify(item)}>
                   {item.is_verified ? "Unverify" : "Verify"}
                 </button>
+              </div>
+            ))
+          )}
+
+          <hr style={{ margin: "24px 0" }} />
+
+          <h3>Hotel Delivery Orders</h3>
+          {orders.length === 0 ? (
+            <p>No hotel delivery orders placed yet.</p>
+          ) : (
+            orders.map((ord) => (
+              <div
+                key={ord.id}
+                style={{ border: "1px solid #ccc", padding: "12px", borderRadius: "8px", marginBottom: "10px" }}
+              >
+                <strong>{ord.item_title}</strong> × {ord.quantity} —{" "}
+                <strong>LKR {ord.total_price.toLocaleString()}</strong>
+                <div>
+                  Hotel: <strong>{ord.hotel_name}</strong>{" "}
+                  {ord.room_number ? `(Room ${ord.room_number})` : ""}
+                </div>
+                <div>
+                  Tourist: {ord.tourist_name} ({ord.tourist_contact}) | Artisan: {ord.artisan_name}
+                </div>
+                {ord.delivery_notes && <div>Note: {ord.delivery_notes}</div>}
+                <div style={{ marginTop: "6px" }}>
+                  Status: <strong>{ord.status}</strong>
+                </div>
+                <div style={{ display: "flex", gap: "8px", marginTop: "8px", flexWrap: "wrap" }}>
+                  <button onClick={() => handleUpdateOrderStatus(ord.id, "Confirmed")}>Confirm</button>
+                  <button onClick={() => handleUpdateOrderStatus(ord.id, "Out for Hotel Delivery")}>
+                    Out for Delivery
+                  </button>
+                  <button onClick={() => handleUpdateOrderStatus(ord.id, "Delivered")}>Delivered</button>
+                </div>
               </div>
             ))
           )}
