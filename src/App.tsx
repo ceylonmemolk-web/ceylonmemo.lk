@@ -68,6 +68,7 @@ export default function App() {
   const [souvenirs, setSouvenirs] = useState<Souvenir[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string>("All");
+  const [dataNotice, setDataNotice] = useState<string>("");
 
   // Auth & Profile States
   const [session, setSession] = useState<Session | null>(null);
@@ -127,24 +128,36 @@ export default function App() {
   }
 
   async function loadSouvenirs() {
-    const { data, error } = await supabase
-      .from("souvenirs")
-      .select("*")
-      .order("created_at", { ascending: false });
+    try {
+      const { data, error } = await supabase
+        .from("souvenirs")
+        .select("*")
+        .order("created_at", { ascending: false });
 
-    if (!error && data) {
-      setSouvenirs(data);
+      if (error) {
+        setDataNotice("");
+        return;
+      }
+      if (data) {
+        setSouvenirs(data);
+      }
+    } catch {
+      // Ignore network fetch errors so landing page always renders
     }
   }
 
   async function loadOrders() {
-    const { data, error } = await supabase
-      .from("orders")
-      .select("*")
-      .order("created_at", { ascending: false });
+    try {
+      const { data, error } = await supabase
+        .from("orders")
+        .select("*")
+        .order("created_at", { ascending: false });
 
-    if (!error && data) {
-      setOrders(data);
+      if (!error && data) {
+        setOrders(data);
+      }
+    } catch {
+      // Ignore network fetch errors
     }
   }
 
@@ -152,11 +165,17 @@ export default function App() {
     setProfileLoading(true);
     try {
       const user = currentSession.user;
-      const { data: existing } = await supabase
+      const { data: existing, error } = await supabase
         .from("profiles")
         .select("*")
         .eq("id", user.id)
         .maybeSingle();
+
+      if (error) {
+        setDataNotice("Profile check notice: " + error.message);
+        setProfile(null);
+        return;
+      }
 
       if (existing) {
         const p = existing as Profile;
@@ -202,12 +221,17 @@ export default function App() {
     loadSouvenirs();
     loadOrders();
 
-    supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session);
-      if (data.session) {
-        syncUserProfile(data.session);
-      }
-    });
+    supabase.auth
+      .getSession()
+      .then(({ data }) => {
+        setSession(data.session);
+        if (data.session) {
+          syncUserProfile(data.session);
+        }
+      })
+      .catch(() => {
+        setSession(null);
+      });
 
     const {
       data: { subscription },
@@ -1000,7 +1024,6 @@ export default function App() {
                 margin: "auto",
               }}
             >
-              {/* Modal Header */}
               <div
                 style={{
                   background: "linear-gradient(135deg, #0f5278 0%, #0284c7 100%)",
@@ -1039,7 +1062,6 @@ export default function App() {
               </div>
 
               <div style={{ padding: "18px 20px" }}>
-                {/* Off-Platform Liability Warning in Calm Yellow */}
                 <div
                   style={{
                     backgroundColor: "#fef9c3",
@@ -1057,7 +1079,6 @@ export default function App() {
 
                 {!isAdminLogin ? (
                   <>
-                    {/* Login vs Register Switch */}
                     <div
                       style={{
                         display: "grid",
@@ -1109,7 +1130,6 @@ export default function App() {
                       </button>
                     </div>
 
-                    {/* Role Selection: Buyer vs Seller */}
                     <div style={{ marginBottom: "12px" }}>
                       <div
                         style={{
@@ -1157,7 +1177,6 @@ export default function App() {
                       </div>
                     </div>
 
-                    {/* Email & Password Form */}
                     <form
                       onSubmit={handleEmailAuth}
                       style={{ display: "flex", flexDirection: "column", gap: "9px" }}
@@ -1265,7 +1284,6 @@ export default function App() {
                       </button>
                     </form>
 
-                    {/* Social Sign Up / Login Buttons */}
                     <div style={{ marginTop: "14px", textAlign: "center" }}>
                       <div style={{ fontSize: "12px", color: "#0284c7", marginBottom: "8px" }}>
                         — Or continue with —
@@ -1423,6 +1441,7 @@ export default function App() {
             Signed in as <strong>{session.user.email}</strong>. Choose your role and accept the
             platform notice to continue.
           </p>
+          {dataNotice && <p style={{ fontSize: "12px", color: "#b45309" }}>{dataNotice}</p>}
 
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px", marginBottom: "12px" }}>
             <button
@@ -1583,7 +1602,6 @@ export default function App() {
         <button onClick={handleLogout}>Sign Out</button>
       </div>
 
-      {/* Off-Platform Liability Reminder Banner */}
       <div
         style={{
           backgroundColor: "#fef9c3",
@@ -1598,7 +1616,6 @@ export default function App() {
         {OFF_PLATFORM_NOTICE}
       </div>
 
-      {/* BUYER VIEW */}
       {profile.role === "buyer" && (
         <div>
           <h3>Explore Verified Sri Lankan Crafts &amp; Gift Boxes</h3>
@@ -1787,7 +1804,6 @@ export default function App() {
         </div>
       )}
 
-      {/* SELLER VIEW */}
       {profile.role === "seller" && (
         <div>
           <h3>List a New Product or Gift Box</h3>
@@ -1921,7 +1937,6 @@ export default function App() {
         </div>
       )}
 
-      {/* ADMIN VIEW */}
       {profile.role === "admin" && (
         <div>
           <h3>Admin Product &amp; Seller Verification</h3>
