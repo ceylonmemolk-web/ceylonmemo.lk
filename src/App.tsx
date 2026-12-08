@@ -67,7 +67,7 @@ export default function App() {
   const [uploading, setUploading] = useState(false);
   const [statusMsg, setStatusMsg] = useState("");
 
-  // Hotel Delivery Order Modal/Form States
+  // Hotel Delivery Order States
   const [orderingItem, setOrderingItem] = useState<Souvenir | null>(null);
   const [touristName, setTouristName] = useState("");
   const [touristContact, setTouristContact] = useState("");
@@ -105,37 +105,39 @@ export default function App() {
     loadOrders();
   }, []);
 
-  async function uploadMediaFile(file: File, folder: string): Promise<string> {
-    const ext = file.name.includes(".")
-      ? "." + file.name.split(".").pop()?.replace(/[^a-zA-Z0-9]/g, "")
-      : "";
-    const baseName =
+  async function uploadMediaFile(file: File, prefix: string): Promise<string> {
+    const extMatch = file.name.match(/\.[a-zA-Z0-9]+$/);
+    const ext = extMatch ? extMatch[0].toLowerCase() : "";
+    const safeName =
       file.name
-        .replace(/\.[^/.]+$/, "")
-        .replace(/[^a-zA-Z0-9_-]/g, "_")
-        .slice(0, 30) || "media";
-    const filePath = `${folder}/${Date.now()}_${baseName}${ext}`;
+        .replace(/\.[a-zA-Z0-9]+$/, "")
+        .replace(/[^a-zA-Z0-9]/g, "_")
+        .replace(/_+/g, "_")
+        .slice(0, 20) || "file";
 
-    const { error } = await supabase.storage
+    const fileName = `${prefix}_${Date.now()}_${safeName}${ext}`;
+
+    const { data, error } = await supabase.storage
       .from("ceylonmemo-media")
-      .upload(filePath, file, {
-        cacheControl: "3600",
+      .upload(fileName, file, {
+        contentType: file.type || undefined,
         upsert: false,
       });
 
     if (error) {
-      throw new Error(`Storage upload failed (${filePath}): ${error.message}`);
+      throw new Error(`Upload failed (${fileName}): ${error.message}`);
     }
 
-    const { data } = supabase.storage
+    const uploadedPath = data?.path || fileName;
+    const { data: urlData } = supabase.storage
       .from("ceylonmemo-media")
-      .getPublicUrl(filePath);
+      .getPublicUrl(uploadedPath);
 
-    if (!data?.publicUrl) {
-      throw new Error("Could not generate public URL for uploaded media.");
+    if (!urlData?.publicUrl) {
+      throw new Error("Failed to get public URL.");
     }
 
-    return data.publicUrl;
+    return urlData.publicUrl;
   }
 
   async function handleAddSouvenir(e: React.FormEvent) {
@@ -157,15 +159,14 @@ export default function App() {
       const uploadedImageUrls: string[] = [];
       if (imageFiles && imageFiles.length > 0) {
         for (let i = 0; i < Math.min(imageFiles.length, 4); i++) {
-          const url = await uploadMediaFile(imageFiles[i], "images");
-          if (url) uploadedImageUrls.push(url);
+          const url = await uploadMediaFile(imageFiles[i], `img${i + 1}`);
+          uploadedImageUrls.push(url);
         }
       }
 
       let uploadedVideoUrl = "";
       if (videoFile) {
-        const vUrl = await uploadMediaFile(videoFile, "videos");
-        if (vUrl) uploadedVideoUrl = vUrl;
+        uploadedVideoUrl = await uploadMediaFile(videoFile, "vid");
       }
 
       const { error } = await supabase.from("souvenirs").insert([
@@ -185,7 +186,7 @@ export default function App() {
       ]);
 
       if (error) {
-        setStatusMsg("Error: " + error.message);
+        setStatusMsg("Database error: " + error.message);
       } else {
         setTitle("");
         setPrice("");
@@ -199,7 +200,7 @@ export default function App() {
         loadSouvenirs();
       }
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Unexpected error";
+      const msg = err instanceof Error ? err.message : "Upload failed";
       setStatusMsg("Error: " + msg);
     } finally {
       setUploading(false);
