@@ -69,7 +69,7 @@ export default function App() {
     const filePath = `${folder}/${Date.now()}_${cleanName}`;
 
     const { error } = await supabase.storage
-      .from("souvenir-media")
+      .from("ceylonmemo-media")
       .upload(filePath, file);
 
     if (error) {
@@ -77,7 +77,7 @@ export default function App() {
       return null;
     }
 
-    const { data } = supabase.storage.from("souvenir-media").getPublicUrl(filePath);
+    const { data } = supabase.storage.from("ceylonmemo-media").getPublicUrl(filePath);
     return data.publicUrl;
   }
 
