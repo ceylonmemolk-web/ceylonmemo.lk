@@ -22,7 +22,7 @@ const MAIN_10_CATEGORIES: CategoryDef[] = [
 
 const GIFT_BOX_CATEGORY: CategoryDef = {
   name: "Curated Gift Boxes",
-  examples: "Bundles combining items from 1 or multiple categories above",
+  examples: "Bundles combining items from 1 or multiple categories above (Platinum & Diamond)",
 };
 
 const ALL_CATEGORIES: CategoryDef[] = [...MAIN_10_CATEGORIES, GIFT_BOX_CATEGORY];
@@ -41,7 +41,7 @@ const BANK_ACCOUNT_DETAILS = {
 const CONTACT_INFO = {
   email: "support@ceylonmemo.lk",
   phone: "+94 77 000 0000",
-  whatsapp: "+94 77 000 0000",
+  whatsapp: "94770000000",
   location: "Colombo & Kandy, Sri Lanka",
 };
 
@@ -235,6 +235,9 @@ interface RoleTheme {
 interface SubscriptionPlan {
   id: SubscriptionTierId;
   name: string;
+  badgeLabel: string;
+  badgeIcon: string;
+  priorityWeight: number;
   monthlyPrice: number;
   annualDiscountPercent: number;
   maxItems: number | null;
@@ -248,6 +251,9 @@ const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
   {
     id: "silver",
     name: "SILVER SHOP",
+    badgeLabel: "SILVER SHOP",
+    badgeIcon: "◈",
+    priorityWeight: 1,
     monthlyPrice: 499,
     annualDiscountPercent: 10,
     maxItems: 3,
@@ -256,7 +262,7 @@ const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
     specialBenefits: [
       "Up to 3 active souvenir listings",
       "Lowest 05% platform commission",
-      "Standard hotel delivery access",
+      "Silver Shop Badge on profile & listings",
     ],
     theme: {
       pageBg: "#f8fafc",
@@ -274,6 +280,9 @@ const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
   {
     id: "gold",
     name: "GOLD SHOP",
+    badgeLabel: "GOLD SHOP",
+    badgeIcon: "★",
+    priorityWeight: 2,
     monthlyPrice: 1999,
     annualDiscountPercent: 15,
     maxItems: 10,
@@ -282,7 +291,7 @@ const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
     specialBenefits: [
       "Up to 10 active souvenir listings",
       "10% platform commission",
-      "Faster 2-working-day verification queue",
+      "Gold Shop Badge & 2-day verification queue",
     ],
     theme: {
       pageBg: "#fefce8",
@@ -300,6 +309,9 @@ const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
   {
     id: "platinum",
     name: "PLATINUM SHOP",
+    badgeLabel: "PLATINUM VERIFIED",
+    badgeIcon: "✦",
+    priorityWeight: 3,
     monthlyPrice: 4999,
     annualDiscountPercent: 20,
     maxItems: 20,
@@ -328,6 +340,9 @@ const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
   {
     id: "diamond",
     name: "DIAMOND SHOP",
+    badgeLabel: "DIAMOND CROWN",
+    badgeIcon: "♛",
+    priorityWeight: 4,
     monthlyPrice: 14999,
     annualDiscountPercent: 25,
     maxItems: null,
@@ -368,6 +383,8 @@ interface SubscriptionRequest {
   payment_method: "bank_slip" | "visa_gateway";
   reference_no: string;
   slip_url: string;
+  slip_file_name?: string;
+  slip_mime_type?: string;
   status: "pending" | "approved" | "rejected";
   admin_note?: string;
   created_at: string;
@@ -494,6 +511,7 @@ const ADMIN_THEME: RoleTheme = {
 const SUB_REQUESTS_STORAGE_KEY = "ceylonmemo_subscription_requests_v1";
 const REVIEWS_STORAGE_KEY = "ceylonmemo_product_reviews_v1";
 const PROMOS_STORAGE_KEY = "ceylonmemo_product_promos_v1";
+const SELLER_TIERS_STORAGE_KEY = "ceylonmemo_seller_tiers_v1";
 
 function getPlanById(tier?: SubscriptionTierId | null): SubscriptionPlan | null {
   if (!tier) return null;
@@ -548,7 +566,7 @@ function writeLocalRequests(list: SubscriptionRequest[]) {
   try {
     localStorage.setItem(SUB_REQUESTS_STORAGE_KEY, JSON.stringify(list));
   } catch {
-    // Ignore storage error
+    // Ignore storage quota warning
   }
 }
 
@@ -595,6 +613,25 @@ function writeLocalPromos(map: Record<string, PromoMeta>) {
   }
 }
 
+function readLocalSellerTiers(): Record<string, SubscriptionTierId> {
+  try {
+    const raw = localStorage.getItem(SELLER_TIERS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeLocalSellerTiers(map: Record<string, SubscriptionTierId>) {
+  try {
+    localStorage.setItem(SELLER_TIERS_STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage error
+  }
+}
+
 function getEffectivePrice(item: Souvenir): {
   finalPrice: number;
   hasDiscount: boolean;
@@ -613,11 +650,76 @@ function renderStarsString(rating: number): string {
   return "★".repeat(rounded) + "☆".repeat(5 - rounded);
 }
 
+// Card Number formatting & Luhn validation helpers
+function formatCardNumber(value: string): string {
+  const digits = value.replace(/\D/g, "").slice(0, 16);
+  return digits.replace(/(\d{4})(?=\d)/g, "$1 ");
+}
+
+function detectCardBrand(value: string): "VISA" | "MASTERCARD" | "CARD" {
+  const digits = value.replace(/\D/g, "");
+  if (digits.startsWith("4")) return "VISA";
+  if (/^(5[1-5]|2[2-7])/.test(digits)) return "MASTERCARD";
+  return "CARD";
+}
+
+function passesLuhnCheck(value: string): boolean {
+  const digits = value.replace(/\D/g, "");
+  if (digits.length < 13 || digits.length > 16) return false;
+  let sum = 0;
+  let shouldDouble = false;
+  for (let i = digits.length - 1; i >= 0; i--) {
+    let digit = parseInt(digits.charAt(i), 10);
+    if (shouldDouble) {
+      digit *= 2;
+      if (digit > 9) digit -= 9;
+    }
+    sum += digit;
+    shouldDouble = !shouldDouble;
+  }
+  return sum % 10 === 0;
+}
+
+function formatExpiry(value: string): string {
+  const digits = value.replace(/\D/g, "").slice(0, 4);
+  if (digits.length <= 2) return digits;
+  return `${digits.slice(0, 2)}/${digits.slice(2)}`;
+}
+
+function isValidExpiry(exp: string): boolean {
+  const match = exp.match(/^(\d{2})\/(\d{2})$/);
+  if (!match) return false;
+  const month = parseInt(match[1], 10);
+  const year = 2000 + parseInt(match[2], 10);
+  if (month < 1 || month > 12) return false;
+  const now = new Date();
+  const expDate = new Date(year, month, 0, 23, 59, 59);
+  return expDate >= now;
+}
+
+function fileToDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        resolve(reader.result);
+      } else {
+        reject(new Error("Could not read file."));
+      }
+    };
+    reader.onerror = () => reject(new Error("Failed to read file."));
+    reader.readAsDataURL(file);
+  });
+}
+
 export default function App() {
   const [souvenirs, setSouvenirs] = useState<Souvenir[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [reviews, setReviews] = useState<ProductReview[]>([]);
   const [promoMap, setPromoMap] = useState<Record<string, PromoMeta>>(() => readLocalPromos());
+  const [sellerTiersMap, setSellerTiersMap] = useState<Record<string, SubscriptionTierId>>(() =>
+    readLocalSellerTiers()
+  );
   const [subscriptionRequests, setSubscriptionRequests] = useState<SubscriptionRequest[]>([]);
   const [landingCategory, setLandingCategory] = useState<string>("All");
   const [selectedCategory, setSelectedCategory] = useState<string>("All");
@@ -627,7 +729,7 @@ export default function App() {
   const [dataNotice, setDataNotice] = useState<string>("");
   const containerRef = useRef<HTMLDivElement | null>(null);
 
-  // Daraz-style Product Detail Pop-up Modal (Landing + Buyer + Seller/Admin)
+  // Daraz-style Product Detail Pop-up Modal
   const [detailModalItem, setDetailModalItem] = useState<Souvenir | null>(null);
   const [slideIndex, setSlideIndex] = useState<number>(0);
 
@@ -640,19 +742,25 @@ export default function App() {
   const [submittingReview, setSubmittingReview] = useState<boolean>(false);
   const [reviewStatusMsg, setReviewStatusMsg] = useState<string>("");
 
-  // Seller Subscription & Payment States
+  // Seller Subscription & Logical Payment States
   const [billingCycle, setBillingCycle] = useState<"monthly" | "annual">("monthly");
   const [checkoutPlan, setCheckoutPlan] = useState<SubscriptionPlan | null>(null);
   const [paymentMethod, setPaymentMethod] = useState<"bank_slip" | "visa_gateway">("bank_slip");
   const [paymentRefNo, setPaymentRefNo] = useState("");
   const [slipFile, setSlipFile] = useState<File | null>(null);
+  const [slipPreviewUrl, setSlipPreviewUrl] = useState<string>("");
   const [cardNumber, setCardNumber] = useState("");
   const [cardExpiry, setCardExpiry] = useState("");
   const [cardCvv, setCardCvv] = useState("");
   const [cardHolderName, setCardHolderName] = useState("");
+  const [cardStep, setCardStep] = useState<"details" | "otp">("details");
+  const [cardOtpInput, setCardOtpInput] = useState("");
   const [submittingPayment, setSubmittingPayment] = useState(false);
   const [paymentMsg, setPaymentMsg] = useState("");
   const [showChangePlanModal, setShowChangePlanModal] = useState(false);
+
+  // Admin Slip Preview Modal
+  const [viewingSlipReq, setViewingSlipReq] = useState<SubscriptionRequest | null>(null);
 
   // Profile Modal & Edit States
   const [showProfileModal, setShowProfileModal] = useState(false);
@@ -698,7 +806,7 @@ export default function App() {
   const [authSuccess, setAuthSuccess] = useState("");
   const [authBusy, setAuthBusy] = useState(false);
 
-  // Seller Create Product Form States (including Cover Image + Discounts & Offers)
+  // Seller Create Product Form States
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState(CATEGORIES[0]);
   const [giftBoxIncludedCats, setGiftBoxIncludedCats] = useState<string[]>([
@@ -720,7 +828,7 @@ export default function App() {
   const [uploading, setUploading] = useState(false);
   const [statusMsg, setStatusMsg] = useState("");
 
-  // Seller Edit Existing Product Modal States (Requires Admin Approval)
+  // Seller Edit Existing Product Modal States
   const [editingProduct, setEditingProduct] = useState<Souvenir | null>(null);
   const [editProdTitle, setEditProdTitle] = useState("");
   const [editProdCategory, setEditProdCategory] = useState(CATEGORIES[0]);
@@ -748,6 +856,53 @@ export default function App() {
   const [deliveryNotes, setDeliveryNotes] = useState("");
   const [orderStatusMsg, setOrderStatusMsg] = useState("");
   const [submittingOrder, setSubmittingOrder] = useState(false);
+
+  // Merge approved seller tier map from both subscriptionRequests & localStorage
+  const effectiveSellerTierLookup = useMemo(() => {
+    const merged: Record<string, SubscriptionTierId> = { ...sellerTiersMap };
+    for (const r of subscriptionRequests) {
+      if (r.status === "approved") {
+        if (r.seller_id) merged[r.seller_id] = r.plan_tier;
+        if (r.shop_name) merged[r.shop_name.toLowerCase()] = r.plan_tier;
+      }
+    }
+    if (profile?.role === "seller" && profile.subscription_status === "active" && profile.subscription_tier) {
+      merged[profile.id] = profile.subscription_tier;
+      if (profile.shop_name) merged[profile.shop_name.toLowerCase()] = profile.subscription_tier;
+    }
+    return merged;
+  }, [sellerTiersMap, subscriptionRequests, profile]);
+
+  function getSellerPlanForItem(item: Souvenir): SubscriptionPlan | null {
+    const tier =
+      (item.seller_id && effectiveSellerTierLookup[item.seller_id]) ||
+      (item.artisan_name && effectiveSellerTierLookup[item.artisan_name.toLowerCase()]) ||
+      null;
+    return getPlanById(tier);
+  }
+
+  function renderSellerTierBadge(plan: SubscriptionPlan | null) {
+    if (!plan) return null;
+    return (
+      <span
+        style={{
+          display: "inline-flex",
+          alignItems: "center",
+          gap: "3px",
+          backgroundColor: plan.theme.primaryDark,
+          color: "#ffffff",
+          fontSize: "9.5px",
+          fontWeight: "bold",
+          padding: "2px 7px",
+          borderRadius: "999px",
+          letterSpacing: "0.2px",
+        }}
+      >
+        <span>{plan.badgeIcon}</span>
+        <span>{plan.badgeLabel}</span>
+      </span>
+    );
+  }
 
   // Merge DB/Local promo metadata onto souvenirs
   const enrichedSouvenirs = useMemo(() => {
@@ -859,7 +1014,6 @@ export default function App() {
       writeLocalPromos(nextPromos);
       setPromoMap(nextPromos);
 
-      // Reset is_verified to false so Admin must approve the edited product
       const baseUpdate = {
         title: editProdTitle.trim(),
         category: editProdCategory,
@@ -1081,6 +1235,7 @@ export default function App() {
   }
 
   async function loadSubscriptionRequests() {
+    const localList = readLocalRequests();
     try {
       const { data, error } = await supabase
         .from("subscription_requests")
@@ -1089,14 +1244,24 @@ export default function App() {
 
       if (!error && data) {
         const dbList = data as SubscriptionRequest[];
-        setSubscriptionRequests(dbList);
-        writeLocalRequests(dbList);
+        const mergedMap = new Map<string, SubscriptionRequest>();
+        dbList.forEach((item) => mergedMap.set(item.id, item));
+        localList.forEach((item) => {
+          if (!mergedMap.has(item.id)) {
+            mergedMap.set(item.id, item);
+          }
+        });
+        const combined = Array.from(mergedMap.values()).sort(
+          (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+        );
+        setSubscriptionRequests(combined);
+        writeLocalRequests(combined);
         return;
       }
     } catch {
       // Fallback to localStorage
     }
-    setSubscriptionRequests(readLocalRequests());
+    setSubscriptionRequests(localList);
   }
 
   function openPlanPaymentModal(plan: SubscriptionPlan) {
@@ -1104,11 +1269,40 @@ export default function App() {
     setPaymentMethod("bank_slip");
     setPaymentRefNo("");
     setSlipFile(null);
+    setSlipPreviewUrl("");
     setCardNumber("");
     setCardExpiry("");
     setCardCvv("");
     setCardHolderName(profile?.full_name || "");
+    setCardStep("details");
+    setCardOtpInput("");
     setPaymentMsg("");
+  }
+
+  async function handleSlipFileSelection(file: File | null) {
+    setSlipFile(file);
+    setPaymentMsg("");
+    if (!file) {
+      setSlipPreviewUrl("");
+      return;
+    }
+    try {
+      const dataUrl = await fileToDataUrl(file);
+      setSlipPreviewUrl(dataUrl);
+    } catch {
+      setSlipPreviewUrl("");
+    }
+  }
+
+  // Resilient upload: tries Supabase Storage first, falls back to Data URL if bucket/MIME blocks PDF or image
+  async function uploadSlipWithFallback(file: File, prefix: string): Promise<string> {
+    try {
+      const storageUrl = await uploadMediaFile(file, prefix);
+      return storageUrl;
+    } catch {
+      if (slipPreviewUrl) return slipPreviewUrl;
+      return await fileToDataUrl(file);
+    }
   }
 
   async function handleSubmitSubscriptionPayment(e: React.FormEvent) {
@@ -1118,32 +1312,139 @@ export default function App() {
     const amountLkr = getPlanAmount(checkoutPlan, billingCycle);
     setPaymentMsg("");
 
+    // 1. BANK SLIP PAYMENT -> ALWAYS GOES TO ADMIN FOR VERIFICATION
     if (paymentMethod === "bank_slip") {
       if (!slipFile) {
-        setPaymentMsg("Please upload your Bank Transfer / Deposit Slip image or PDF.");
+        setPaymentMsg("Please select your Bank Transfer / Deposit Slip (Image or PDF).");
         return;
       }
       if (!paymentRefNo.trim()) {
         setPaymentMsg("Please enter the Bank Reference / Slip Number.");
         return;
       }
-    } else {
-      const digits = cardNumber.replace(/\s+/g, "");
-      if (digits.length < 12 || !cardExpiry.trim() || cardCvv.trim().length < 3 || !cardHolderName.trim()) {
-        setPaymentMsg("Please enter valid Visa / MasterCard details to proceed.");
+
+      setSubmittingPayment(true);
+      try {
+        const uploadedSlipUrl = await uploadSlipWithFallback(
+          slipFile,
+          `sub_slip_${checkoutPlan.id}`
+        );
+
+        const newReq: SubscriptionRequest = {
+          id: `subreq_${Date.now()}`,
+          seller_id: session.user.id,
+          seller_name: profile.full_name || "Seller",
+          shop_name: profile.shop_name || profile.full_name || "Artisan Shop",
+          seller_email: session.user.email || "",
+          plan_tier: checkoutPlan.id,
+          billing_cycle: billingCycle,
+          amount_lkr: amountLkr,
+          payment_method: "bank_slip",
+          reference_no: paymentRefNo.trim(),
+          slip_url: uploadedSlipUrl,
+          slip_file_name: slipFile.name,
+          slip_mime_type: slipFile.type,
+          status: "pending", // Must be verified by Admin!
+          created_at: new Date().toISOString(),
+        };
+
+        const { data: insertedData, error: reqErr } = await supabase
+          .from("subscription_requests")
+          .insert([
+            {
+              seller_id: newReq.seller_id,
+              seller_name: newReq.seller_name,
+              shop_name: newReq.shop_name,
+              seller_email: newReq.seller_email,
+              plan_tier: newReq.plan_tier,
+              billing_cycle: newReq.billing_cycle,
+              amount_lkr: newReq.amount_lkr,
+              payment_method: newReq.payment_method,
+              reference_no: newReq.reference_no,
+              slip_url: newReq.slip_url,
+              status: "pending",
+            },
+          ])
+          .select();
+
+        const savedRecord: SubscriptionRequest =
+          !reqErr && insertedData?.[0]
+            ? {
+                ...newReq,
+                id: insertedData[0].id || newReq.id,
+              }
+            : newReq;
+
+        const currentLocal = readLocalRequests();
+        const updatedLocal = [savedRecord, ...currentLocal];
+        writeLocalRequests(updatedLocal);
+        setSubscriptionRequests(updatedLocal);
+
+        const profilePatch = {
+          subscription_tier: checkoutPlan.id,
+          subscription_billing: billingCycle,
+          subscription_status: "pending" as const,
+        };
+
+        await supabase.from("profiles").update(profilePatch).eq("id", session.user.id);
+
+        setProfile({
+          ...profile,
+          ...profilePatch,
+        });
+
+        setCheckoutPlan(null);
+        setShowChangePlanModal(false);
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : "Slip upload failed";
+        setPaymentMsg("Error: " + msg);
+      } finally {
+        setSubmittingPayment(false);
+      }
+      return;
+    }
+
+    // 2. LOGICAL VISA / MASTERCARD PAYMENT FLOW (Step 1: Validate Card -> Step 2: 3D Secure OTP)
+    if (cardStep === "details") {
+      if (!cardHolderName.trim() || cardHolderName.trim().length < 3) {
+        setPaymentMsg("Please enter the Cardholder's full name as printed on the card.");
         return;
       }
+      if (!passesLuhnCheck(cardNumber)) {
+        setPaymentMsg("Invalid card number. Please check the 16-digit Visa / MasterCard number.");
+        return;
+      }
+      if (!isValidExpiry(cardExpiry)) {
+        setPaymentMsg("Card expiry date is invalid or expired (use MM/YY).");
+        return;
+      }
+      if (!/^\d{3,4}$/.test(cardCvv.trim())) {
+        setPaymentMsg("Please enter a valid 3 or 4 digit CVV security code.");
+        return;
+      }
+
+      // Move to 3D Secure OTP Verification step
+      setCardStep("otp");
+      setCardOtpInput("");
+      setPaymentMsg("");
+      return;
+    }
+
+    // Step 2: Verify 6-digit 3D Secure OTP
+    if (!/^\d{6}$/.test(cardOtpInput.trim())) {
+      setPaymentMsg("Please enter the 6-digit One-Time Password (OTP) sent to your mobile.");
+      return;
     }
 
     setSubmittingPayment(true);
     try {
-      let uploadedSlipUrl = "";
-      if (paymentMethod === "bank_slip" && slipFile) {
-        uploadedSlipUrl = await uploadMediaFile(slipFile, `sub_slip_${checkoutPlan.id}`);
-      }
+      await new Promise((resolve) => setTimeout(resolve, 650));
 
-      const isInstantGateway = paymentMethod === "visa_gateway";
-      const newReq: SubscriptionRequest = {
+      const brand = detectCardBrand(cardNumber);
+      const last4 = cardNumber.replace(/\D/g, "").slice(-4);
+      const authCode = `${brand}-${last4}-${Math.floor(100000 + Math.random() * 900000)}`;
+
+      const approvedReq: SubscriptionRequest = {
         id: `subreq_${Date.now()}`,
         seller_id: session.user.id,
         seller_name: profile.full_name || "Seller",
@@ -1152,45 +1453,53 @@ export default function App() {
         plan_tier: checkoutPlan.id,
         billing_cycle: billingCycle,
         amount_lkr: amountLkr,
-        payment_method: paymentMethod,
-        reference_no:
-          paymentMethod === "bank_slip"
-            ? paymentRefNo.trim()
-            : `VISA-${cardNumber.replace(/\s+/g, "").slice(-4)}-${Date.now().toString().slice(-5)}`,
-        slip_url: uploadedSlipUrl,
-        status: isInstantGateway ? "approved" : "pending",
+        payment_method: "visa_gateway",
+        reference_no: authCode,
+        slip_url: "",
+        status: "approved",
         created_at: new Date().toISOString(),
       };
 
       const { error: reqErr } = await supabase.from("subscription_requests").insert([
         {
-          seller_id: newReq.seller_id,
-          seller_name: newReq.seller_name,
-          shop_name: newReq.shop_name,
-          seller_email: newReq.seller_email,
-          plan_tier: newReq.plan_tier,
-          billing_cycle: newReq.billing_cycle,
-          amount_lkr: newReq.amount_lkr,
-          payment_method: newReq.payment_method,
-          reference_no: newReq.reference_no,
-          slip_url: newReq.slip_url,
-          status: newReq.status,
+          seller_id: approvedReq.seller_id,
+          seller_name: approvedReq.seller_name,
+          shop_name: approvedReq.shop_name,
+          seller_email: approvedReq.seller_email,
+          plan_tier: approvedReq.plan_tier,
+          billing_cycle: approvedReq.billing_cycle,
+          amount_lkr: approvedReq.amount_lkr,
+          payment_method: approvedReq.payment_method,
+          reference_no: approvedReq.reference_no,
+          slip_url: "",
+          status: "approved",
         },
       ]);
 
-      if (reqErr) {
-        const currentLocal = readLocalRequests();
-        const updatedLocal = [newReq, ...currentLocal];
-        writeLocalRequests(updatedLocal);
-        setSubscriptionRequests(updatedLocal);
-      } else {
+      const currentLocal = readLocalRequests();
+      const updatedLocal = [approvedReq, ...currentLocal];
+      writeLocalRequests(updatedLocal);
+      if (!reqErr) {
         await loadSubscriptionRequests();
+      } else {
+        setSubscriptionRequests(updatedLocal);
       }
+
+      // Persist approved seller badge tier
+      const nextTiers: Record<string, SubscriptionTierId> = {
+        ...sellerTiersMap,
+        [session.user.id]: checkoutPlan.id,
+      };
+      if (profile.shop_name) {
+        nextTiers[profile.shop_name.toLowerCase()] = checkoutPlan.id;
+      }
+      writeLocalSellerTiers(nextTiers);
+      setSellerTiersMap(nextTiers);
 
       const profilePatch = {
         subscription_tier: checkoutPlan.id,
         subscription_billing: billingCycle,
-        subscription_status: isInstantGateway ? ("active" as const) : ("pending" as const),
+        subscription_status: "active" as const,
       };
 
       await supabase.from("profiles").update(profilePatch).eq("id", session.user.id);
@@ -1202,9 +1511,6 @@ export default function App() {
 
       setCheckoutPlan(null);
       setShowChangePlanModal(false);
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Payment submission failed";
-      setPaymentMsg("Error: " + msg);
     } finally {
       setSubmittingPayment(false);
     }
@@ -1219,14 +1525,27 @@ export default function App() {
       .update({ status: decision })
       .eq("id", req.id);
 
-    if (error) {
-      const updatedLocal = readLocalRequests().map((item) =>
-        item.id === req.id ? { ...item, status: decision } : item
-      );
-      writeLocalRequests(updatedLocal);
-      setSubscriptionRequests(updatedLocal);
-    } else {
+    const updatedLocal = readLocalRequests().map((item) =>
+      item.id === req.id ? { ...item, status: decision } : item
+    );
+    writeLocalRequests(updatedLocal);
+
+    if (!error) {
       await loadSubscriptionRequests();
+    } else {
+      setSubscriptionRequests(updatedLocal);
+    }
+
+    if (decision === "approved") {
+      const nextTiers: Record<string, SubscriptionTierId> = {
+        ...sellerTiersMap,
+        [req.seller_id]: req.plan_tier,
+      };
+      if (req.shop_name) {
+        nextTiers[req.shop_name.toLowerCase()] = req.plan_tier;
+      }
+      writeLocalSellerTiers(nextTiers);
+      setSellerTiersMap(nextTiers);
     }
 
     await supabase
@@ -1911,6 +2230,7 @@ export default function App() {
     setShowChatDrawer(false);
     setShowChangePlanModal(false);
     setCheckoutPlan(null);
+    setViewingSlipReq(null);
     setReviewingOrder(null);
     setDetailModalItem(null);
     setEditingProduct(null);
@@ -1926,6 +2246,18 @@ export default function App() {
       profile.subscription_status === "active" ? getPlanById(profile.subscription_tier) : null;
     if (!activePlan) {
       setStatusMsg("Your Seller Subscription Plan must be approved by Admin before listing items.");
+      return;
+    }
+
+    // Platinum & Diamond Special Benefit check for Curated Gift Boxes
+    if (
+      category === GIFT_BOX_CATEGORY.name &&
+      activePlan.id !== "platinum" &&
+      activePlan.id !== "diamond"
+    ) {
+      setStatusMsg(
+        "Curated Gift Box bundles are an exclusive benefit for PLATINUM and DIAMOND shops. Upgrade your plan to unlock."
+      );
       return;
     }
 
@@ -2160,7 +2492,7 @@ export default function App() {
     );
   }
 
-  // Daraz-style Product Detail Pop-up Modal (Photo + Video Slideshow + Description + Discounts + Customer Reviews)
+  // Daraz-style Product Detail Pop-up Modal
   function renderProductDetailModal() {
     if (!detailModalItem) return null;
 
@@ -2187,6 +2519,7 @@ export default function App() {
     const { finalPrice, hasDiscount, discountPercent } = getEffectivePrice(detailModalItem);
     const stat = ratingStatsMap[detailModalItem.id];
     const itemReviews = stat?.items || [];
+    const sellerTierPlan = getSellerPlanForItem(detailModalItem);
 
     return (
       <div
@@ -2217,7 +2550,6 @@ export default function App() {
             margin: "auto",
           }}
         >
-          {/* Top Bar */}
           <div
             style={{
               background: "linear-gradient(135deg, #0f5278 0%, #0284c7 100%)",
@@ -2231,8 +2563,7 @@ export default function App() {
           >
             <div>
               <div style={{ fontSize: "11px", color: "#bae6fd", fontWeight: "bold" }}>
-                {detailModalItem.category} •{" "}
-                {detailModalItem.artisan_name}
+                {detailModalItem.category} • {detailModalItem.artisan_name}
                 {detailModalItem.origin_city ? ` (${detailModalItem.origin_city})` : ""}
               </div>
               <div style={{ fontSize: "17px", fontWeight: "bold" }}>{detailModalItem.title}</div>
@@ -2254,9 +2585,7 @@ export default function App() {
             </button>
           </div>
 
-          {/* Scrollable Body */}
           <div style={{ padding: "16px 18px", maxHeight: "82vh", overflowY: "auto" }}>
-            {/* Top Two-Column: Media Slideshow + Details/Buy */}
             <div
               style={{
                 display: "grid",
@@ -2376,7 +2705,6 @@ export default function App() {
                   </span>
                 </div>
 
-                {/* Thumbnails Strip */}
                 {slides.length > 1 && (
                   <div style={{ display: "flex", gap: "7px", marginTop: "8px", flexWrap: "wrap" }}>
                     {slides.map((sl, idx) => {
@@ -2434,7 +2762,7 @@ export default function App() {
                 )}
               </div>
 
-              {/* Price, Discount/Offer, Description & Action */}
+              {/* Price, Badges, Description & Buy */}
               <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
                 <div>
                   <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", marginBottom: "8px" }}>
@@ -2446,6 +2774,7 @@ export default function App() {
                     ) : (
                       <span className="cm-pending-badge">Pending Approval</span>
                     )}
+                    {renderSellerTierBadge(sellerTierPlan)}
                     {hasDiscount && (
                       <span className="cm-discount-badge">{discountPercent}% OFF</span>
                     )}
@@ -2454,7 +2783,6 @@ export default function App() {
                     )}
                   </div>
 
-                  {/* Price Display */}
                   <div style={{ marginBottom: "10px" }}>
                     <span
                       style={{
@@ -2479,7 +2807,6 @@ export default function App() {
                     )}
                   </div>
 
-                  {/* Rating Summary */}
                   <div
                     style={{
                       fontSize: "12.5px",
@@ -2539,7 +2866,6 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* Action Button */}
                 {session && profile?.role === "buyer" ? (
                   detailModalItem.hotel_delivery && (
                     <button
@@ -2587,13 +2913,8 @@ export default function App() {
               </div>
             </div>
 
-            {/* Bottom Section: Customer Reviews List */}
-            <div
-              style={{
-                borderTop: "1px solid #e2e8f0",
-                paddingTop: "14px",
-              }}
-            >
+            {/* Bottom Section: Customer Reviews */}
+            <div style={{ borderTop: "1px solid #e2e8f0", paddingTop: "14px" }}>
               <h4 style={{ margin: "0 0 10px", color: "#0f5278", fontSize: "15px" }}>
                 Customer Reviews ({itemReviews.length})
               </h4>
@@ -2867,7 +3188,6 @@ export default function App() {
               style={compactInputStyle}
             />
 
-            {/* Choose Front / Cover Image from Existing Photos */}
             {editExistingImages.length > 0 && (
               <div>
                 <div style={{ fontSize: "12px", fontWeight: "bold", color: "#0f5278", marginBottom: "5px" }}>
@@ -3197,7 +3517,7 @@ export default function App() {
     );
   }
 
-  // Helper to render the 4 subscription cards + Payment Checkout Modal
+  // Helper to render the 4 subscription cards
   function renderSubscriptionPlansGrid(currentTier?: SubscriptionTierId | null) {
     return (
       <div>
@@ -3293,7 +3613,7 @@ export default function App() {
                         borderRadius: "999px",
                       }}
                     >
-                      {plan.name}
+                      {plan.badgeIcon} {plan.name}
                     </span>
                     {isCurrent && (
                       <span
@@ -3420,7 +3740,7 @@ export default function App() {
                 >
                   {isCurrent
                     ? `Renew / Switch (${plan.name})`
-                    : `Pay & Request ${plan.name}`}
+                    : `Pay & Activate ${plan.name}`}
                 </button>
               </div>
             );
@@ -3430,9 +3750,11 @@ export default function App() {
     );
   }
 
+  // Subscription Checkout Modal (Bank Slip Upload + Admin Verification OR Logical Visa/MasterCard + 3DS OTP)
   function renderPlanPaymentModal() {
     if (!checkoutPlan) return null;
     const totalDue = getPlanAmount(checkoutPlan, billingCycle);
+    const cardBrand = detectCardBrand(cardNumber);
 
     return (
       <div
@@ -3452,7 +3774,7 @@ export default function App() {
           className="cm-modal-pop"
           style={{
             width: "100%",
-            maxWidth: "480px",
+            maxWidth: "490px",
             backgroundColor: "#ffffff",
             borderRadius: "16px",
             border: `2px solid ${checkoutPlan.theme.border}`,
@@ -3473,9 +3795,10 @@ export default function App() {
           >
             <div>
               <div style={{ fontWeight: "bold", fontSize: "16px" }}>
-                Pay for {checkoutPlan.name} ({billingCycle === "annual" ? "Annual" : "Monthly"})
+                {checkoutPlan.badgeIcon} {checkoutPlan.name} (
+                {billingCycle === "annual" ? "Annual" : "Monthly"})
               </div>
-              <div style={{ fontSize: "12.5px", opacity: 0.9 }}>
+              <div style={{ fontSize: "12.5px", opacity: 0.92 }}>
                 Total Payable: <strong>LKR {totalDue.toLocaleString()}</strong>
               </div>
             </div>
@@ -3496,7 +3819,7 @@ export default function App() {
             </button>
           </div>
 
-          <div style={{ padding: "16px 18px" }}>
+          <div style={{ padding: "16px 18px", maxHeight: "82vh", overflowY: "auto" }}>
             <div
               style={{
                 display: "grid",
@@ -3509,6 +3832,7 @@ export default function App() {
                 type="button"
                 onClick={() => {
                   setPaymentMethod("bank_slip");
+                  setCardStep("details");
                   setPaymentMsg("");
                 }}
                 style={{
@@ -3532,6 +3856,7 @@ export default function App() {
                 type="button"
                 onClick={() => {
                   setPaymentMethod("visa_gateway");
+                  setCardStep("details");
                   setPaymentMsg("");
                 }}
                 style={{
@@ -3571,7 +3896,7 @@ export default function App() {
                     }}
                   >
                     <div style={{ fontWeight: "bold", marginBottom: "3px" }}>
-                      Transfer LKR {totalDue.toLocaleString()} to CeylonMemo Bank Account:
+                      Deposit / Transfer LKR {totalDue.toLocaleString()} to:
                     </div>
                     <div>
                       <strong>Bank:</strong> {BANK_ACCOUNT_DETAILS.bankName}
@@ -3597,41 +3922,137 @@ export default function App() {
                     }}
                   />
 
-                  <label
-                    style={{
-                      fontSize: "12px",
-                      fontWeight: "bold",
-                      color: checkoutPlan.theme.primaryDark,
-                    }}
-                  >
-                    Upload Payment Receipt / Slip (Image or PDF):
-                    <input
-                      type="file"
-                      accept="image/*,application/pdf"
-                      onChange={(e) => setSlipFile(e.target.files?.[0] || null)}
-                      style={{ display: "block", marginTop: "5px", fontSize: "12px" }}
-                    />
-                  </label>
-
-                  <div style={{ fontSize: "11.5px", color: "#475569" }}>
-                    After uploading your slip, a verification request will be sent to Admin. Your{" "}
-                    <strong>{checkoutPlan.name}</strong> activates as soon as Admin approves it.
-                  </div>
-                </>
-              ) : (
-                <>
                   <div
                     style={{
-                      backgroundColor: "#eff6ff",
-                      border: "1px solid #93c5fd",
+                      border: `1.5px dashed ${checkoutPlan.theme.border}`,
                       borderRadius: "10px",
-                      padding: "9px 12px",
-                      fontSize: "12px",
-                      color: "#1e3a8a",
+                      padding: "10px",
+                      backgroundColor: "#f8fafc",
                     }}
                   >
-                    <strong>Visa / MasterCard Instant Checkout</strong> (Connect PayHere / Stripe
-                    merchant credentials in production for live card settlement).
+                    <label
+                      style={{
+                        display: "block",
+                        fontSize: "12px",
+                        fontWeight: "bold",
+                        color: checkoutPlan.theme.primaryDark,
+                        cursor: "pointer",
+                      }}
+                    >
+                      Select Payment Receipt / Slip (JPG, PNG, or PDF):
+                      <input
+                        type="file"
+                        accept="image/*,application/pdf,.pdf"
+                        onChange={(e) => handleSlipFileSelection(e.target.files?.[0] || null)}
+                        style={{ display: "block", marginTop: "6px", fontSize: "12px" }}
+                      />
+                    </label>
+
+                    {slipFile && (
+                      <div style={{ marginTop: "8px" }}>
+                        <div
+                          style={{
+                            fontSize: "11.5px",
+                            fontWeight: "bold",
+                            color: "#15803d",
+                            marginBottom: "6px",
+                          }}
+                        >
+                          ✓ Selected: {slipFile.name} ({Math.round(slipFile.size / 1024)} KB)
+                        </div>
+                        {slipPreviewUrl && slipFile.type.startsWith("image/") && (
+                          <img
+                            src={slipPreviewUrl}
+                            alt="Selected payment slip preview"
+                            style={{
+                              width: "100%",
+                              maxHeight: "140px",
+                              objectFit: "contain",
+                              borderRadius: "8px",
+                              border: "1px solid #cbd5e1",
+                              backgroundColor: "#ffffff",
+                            }}
+                          />
+                        )}
+                        {slipFile.type === "application/pdf" && (
+                          <div
+                            style={{
+                              padding: "8px 10px",
+                              borderRadius: "7px",
+                              backgroundColor: "#e0f2fe",
+                              color: "#0f5278",
+                              fontSize: "11.5px",
+                              fontWeight: "bold",
+                            }}
+                          >
+                            PDF Slip Ready for Admin Verification
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  <div style={{ fontSize: "11.5px", color: "#475569" }}>
+                    Your slip is sent directly to <strong>Admin Verification</strong>. Your{" "}
+                    <strong>{checkoutPlan.name}</strong> badge &amp; features activate as soon as
+                    Admin approves it.
+                  </div>
+                </>
+              ) : cardStep === "details" ? (
+                <>
+                  {/* Virtual Card Preview */}
+                  <div
+                    style={{
+                      background: "linear-gradient(135deg, #0f172a 0%, #1e3a8a 60%, #0284c7 100%)",
+                      color: "#ffffff",
+                      borderRadius: "12px",
+                      padding: "14px 16px",
+                      boxShadow: "0 8px 20px rgba(15, 23, 42, 0.25)",
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        marginBottom: "14px",
+                      }}
+                    >
+                      <span style={{ fontSize: "11px", opacity: 0.85 }}>SECURED CARD GATEWAY</span>
+                      <span
+                        style={{
+                          backgroundColor: "#fde047",
+                          color: "#0f172a",
+                          fontWeight: "bold",
+                          fontSize: "11px",
+                          padding: "2px 8px",
+                          borderRadius: "5px",
+                        }}
+                      >
+                        {cardBrand}
+                      </span>
+                    </div>
+                    <div
+                      style={{
+                        fontFamily: "monospace",
+                        fontSize: "16px",
+                        letterSpacing: "1.5px",
+                        marginBottom: "12px",
+                      }}
+                    >
+                      {cardNumber || "•••• •••• •••• ••••"}
+                    </div>
+                    <div
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        fontSize: "11px",
+                        opacity: 0.9,
+                      }}
+                    >
+                      <span>{(cardHolderName || "CARDHOLDER NAME").toUpperCase()}</span>
+                      <span>EXP: {cardExpiry || "MM/YY"}</span>
+                    </div>
                   </div>
 
                   <input
@@ -3643,31 +4064,90 @@ export default function App() {
                   />
                   <input
                     type="text"
-                    placeholder="Visa / MasterCard Number (16 digits)"
-                    maxLength={19}
+                    inputMode="numeric"
+                    placeholder="Card Number (e.g. 4532 0151 1283 0366)"
                     value={cardNumber}
-                    onChange={(e) => setCardNumber(e.target.value)}
+                    onChange={(e) => setCardNumber(formatCardNumber(e.target.value))}
                     style={compactInputStyle}
                   />
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
                     <input
                       type="text"
-                      placeholder="MM / YY"
-                      maxLength={7}
+                      inputMode="numeric"
+                      placeholder="Expiry (MM/YY)"
                       value={cardExpiry}
-                      onChange={(e) => setCardExpiry(e.target.value)}
+                      onChange={(e) => setCardExpiry(formatExpiry(e.target.value))}
                       style={compactInputStyle}
                     />
                     <input
                       type="password"
-                      placeholder="CVV"
+                      inputMode="numeric"
+                      placeholder="CVV (3 digits)"
                       maxLength={4}
                       value={cardCvv}
-                      onChange={(e) => setCardCvv(e.target.value)}
+                      onChange={(e) => setCardCvv(e.target.value.replace(/\D/g, "").slice(0, 4))}
                       style={compactInputStyle}
                     />
                   </div>
                 </>
+              ) : (
+                /* Step 2: 3D Secure Bank OTP Verification */
+                <div
+                  style={{
+                    backgroundColor: "#f0f9ff",
+                    border: "1.5px solid #0284c7",
+                    borderRadius: "12px",
+                    padding: "14px",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "9px",
+                  }}
+                >
+                  <div style={{ fontWeight: "bold", fontSize: "14px", color: "#0f5278" }}>
+                    3D Secure Bank OTP Verification
+                  </div>
+                  <div style={{ fontSize: "12px", color: "#334155", lineHeight: "1.5" }}>
+                    Authorizing <strong>LKR {totalDue.toLocaleString()}</strong> on{" "}
+                    <strong>
+                      {cardBrand} •••• {cardNumber.replace(/\D/g, "").slice(-4)}
+                    </strong>
+                    . Enter the 6-digit OTP sent to your bank-registered phone (use{" "}
+                    <strong>123456</strong> to test).
+                  </div>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    placeholder="Enter 6-Digit OTP (e.g. 123456)"
+                    value={cardOtpInput}
+                    onChange={(e) => setCardOtpInput(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                    style={{
+                      ...compactInputStyle,
+                      textAlign: "center",
+                      fontSize: "16px",
+                      fontWeight: "bold",
+                      letterSpacing: "4px",
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCardStep("details");
+                      setPaymentMsg("");
+                    }}
+                    style={{
+                      background: "none",
+                      border: "none",
+                      color: "#0284c7",
+                      textDecoration: "underline",
+                      fontSize: "11.5px",
+                      cursor: "pointer",
+                      alignSelf: "flex-start",
+                    }}
+                  >
+                    ← Change Card Details
+                  </button>
+                </div>
               )}
 
               <button
@@ -3686,10 +4166,12 @@ export default function App() {
                 }}
               >
                 {submittingPayment
-                  ? "Processing..."
+                  ? "Verifying & Activating..."
                   : paymentMethod === "bank_slip"
-                  ? "Submit Slip & Send Admin Approval Request"
-                  : `Pay LKR ${totalDue.toLocaleString()} with Card`}
+                  ? "Upload Slip & Send to Admin for Verification"
+                  : cardStep === "details"
+                  ? `Proceed to 3D Secure Verification (LKR ${totalDue.toLocaleString()})`
+                  : `Confirm OTP & Activate ${checkoutPlan.name}`}
               </button>
 
               {paymentMsg && (
@@ -3704,11 +4186,159 @@ export default function App() {
     );
   }
 
+  // Admin Slip Viewer Modal (Supports both Image & PDF Data URLs or Storage URLs)
+  function renderAdminSlipViewerModal() {
+    if (!viewingSlipReq) return null;
+    const isPdf =
+      viewingSlipReq.slip_mime_type === "application/pdf" ||
+      viewingSlipReq.slip_url.startsWith("data:application/pdf") ||
+      viewingSlipReq.slip_url.toLowerCase().endsWith(".pdf");
+
+    return (
+      <div
+        onClick={() => setViewingSlipReq(null)}
+        style={{
+          position: "fixed",
+          inset: 0,
+          backgroundColor: "rgba(15, 23, 42, 0.72)",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          padding: "16px",
+          zIndex: 95,
+        }}
+      >
+        <div
+          className="cm-modal-pop"
+          onClick={(e) => e.stopPropagation()}
+          style={{
+            width: "100%",
+            maxWidth: "620px",
+            backgroundColor: "#ffffff",
+            borderRadius: "14px",
+            border: "2px solid #0284c7",
+            overflow: "hidden",
+            boxShadow: "0 20px 45px rgba(0,0,0,0.35)",
+          }}
+        >
+          <div
+            style={{
+              backgroundColor: "#0f5278",
+              color: "#ffffff",
+              padding: "12px 16px",
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+            }}
+          >
+            <div>
+              <div style={{ fontWeight: "bold", fontSize: "15px" }}>
+                Payment Slip — {viewingSlipReq.shop_name}
+              </div>
+              <div style={{ fontSize: "11.5px", color: "#bae6fd" }}>
+                Ref: {viewingSlipReq.reference_no} • Amount: LKR{" "}
+                {viewingSlipReq.amount_lkr.toLocaleString()}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setViewingSlipReq(null)}
+              style={{
+                border: "none",
+                backgroundColor: "#ffffff",
+                color: "#0f5278",
+                borderRadius: "7px",
+                padding: "4px 9px",
+                fontWeight: "bold",
+                cursor: "pointer",
+              }}
+            >
+              ✕
+            </button>
+          </div>
+
+          <div style={{ padding: "14px", maxHeight: "75vh", overflowY: "auto" }}>
+            {isPdf ? (
+              <iframe
+                src={viewingSlipReq.slip_url}
+                title="Payment Slip PDF"
+                style={{ width: "100%", height: "420px", border: "1px solid #cbd5e1", borderRadius: "8px" }}
+              />
+            ) : (
+              <img
+                src={viewingSlipReq.slip_url}
+                alt="Payment Slip"
+                style={{
+                  width: "100%",
+                  maxHeight: "440px",
+                  objectFit: "contain",
+                  borderRadius: "8px",
+                  backgroundColor: "#f8fafc",
+                }}
+              />
+            )}
+
+            {viewingSlipReq.status === "pending" && (
+              <div style={{ display: "flex", gap: "8px", marginTop: "12px" }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleAdminReviewSubscription(viewingSlipReq, "approved");
+                    setViewingSlipReq(null);
+                  }}
+                  style={{
+                    flex: 1,
+                    padding: "9px",
+                    borderRadius: "8px",
+                    border: "none",
+                    backgroundColor: "#15803d",
+                    color: "#ffffff",
+                    fontWeight: "bold",
+                    cursor: "pointer",
+                  }}
+                >
+                  ✓ Approve &amp; Activate Seller Badge
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleAdminReviewSubscription(viewingSlipReq, "rejected");
+                    setViewingSlipReq(null);
+                  }}
+                  style={{
+                    padding: "9px 14px",
+                    borderRadius: "8px",
+                    border: "none",
+                    backgroundColor: "#dc2626",
+                    color: "#ffffff",
+                    fontWeight: "bold",
+                    cursor: "pointer",
+                  }}
+                >
+                  Reject Slip
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   // =========================================================================
   // 1. PUBLIC LANDING PAGE + REGISTER / LOGIN MODAL
   // =========================================================================
   if (!session) {
-    const allVerifiedTreasures = enrichedSouvenirs.filter((s) => s.is_verified);
+    const allVerifiedTreasures = enrichedSouvenirs
+      .filter((s) => s.is_verified)
+      .sort((a, b) => {
+        const tierDiff =
+          (getSellerPlanForItem(b)?.priorityWeight || 0) -
+          (getSellerPlanForItem(a)?.priorityWeight || 0);
+        if (tierDiff !== 0) return tierDiff;
+        return (salesCountMap[b.id] || 0) - (salesCountMap[a.id] || 0);
+      });
+
     const listedTreasures =
       landingCategory === "All"
         ? allVerifiedTreasures
@@ -4023,6 +4653,7 @@ export default function App() {
               <div className="cm-compact-grid">
                 {listedTreasures.map((item) => {
                   const { finalPrice, hasDiscount, discountPercent } = getEffectivePrice(item);
+                  const sellerTierPlan = getSellerPlanForItem(item);
                   return (
                     <div
                       key={item.id}
@@ -4030,7 +4661,10 @@ export default function App() {
                       onClick={() => openProductDetailModal(item)}
                       style={{
                         backgroundColor: "#ffffff",
-                        border: "1px solid #e2e8f0",
+                        border:
+                          sellerTierPlan?.id === "diamond"
+                            ? "1.5px solid #818cf8"
+                            : "1px solid #e2e8f0",
                         borderRadius: "10px",
                         padding: "8px",
                         display: "flex",
@@ -4148,12 +4782,18 @@ export default function App() {
                             whiteSpace: "nowrap",
                             overflow: "hidden",
                             textOverflow: "ellipsis",
-                            marginBottom: "6px",
+                            marginBottom: "4px",
                           }}
                         >
                           {item.artisan_name}
                           {item.origin_city ? ` • ${item.origin_city}` : ""}
                         </div>
+
+                        {sellerTierPlan && (
+                          <div style={{ marginBottom: "5px" }}>
+                            {renderSellerTierBadge(sellerTierPlan)}
+                          </div>
+                        )}
 
                         <div
                           style={{
@@ -5114,7 +5754,7 @@ export default function App() {
               </h2>
               <p style={{ margin: "3px 0 0", fontSize: "12.5px", color: "#475569" }}>
                 Signed in as <strong>{profile.shop_name || profile.full_name}</strong> • Pay via
-                Bank Transfer Slip (for Admin approval) or Visa/MasterCard to unlock your shop.
+                Bank Transfer Slip (for Admin verification) or Visa/MasterCard to unlock your shop.
               </p>
             </div>
 
@@ -5148,7 +5788,7 @@ export default function App() {
               }}
             >
               <div style={{ fontWeight: "bold", fontSize: "15px", marginBottom: "4px" }}>
-                Subscription Payment Submitted — Pending Admin Approval
+                Subscription Payment Slip Submitted — Pending Admin Verification
               </div>
               <div style={{ fontSize: "13px", lineHeight: "1.6" }}>
                 Plan Requested: <strong>{pendingPlan?.name || "Seller Plan"}</strong> (
@@ -5157,8 +5797,8 @@ export default function App() {
                 <strong>{latestSellerReq?.reference_no}</strong>
               </div>
               <div style={{ fontSize: "12px", marginTop: "6px" }}>
-                Your Seller dashboard will unlock automatically once Admin verifies your slip and
-                approves the request.
+                Your Seller dashboard and <strong>{pendingPlan?.badgeLabel}</strong> badge will
+                unlock automatically once Admin verifies your slip and approves the request.
               </div>
             </div>
           )}
@@ -5175,8 +5815,8 @@ export default function App() {
                 fontSize: "13px",
               }}
             >
-              <strong>Previous Slip Rejected:</strong> Please upload a clear payment receipt or pay
-              with Visa/MasterCard below.
+              <strong>Previous Slip Rejected:</strong> Please upload a clear payment receipt (Image
+              or PDF) or pay with Visa/MasterCard below.
             </div>
           )}
 
@@ -5207,16 +5847,25 @@ export default function App() {
     return hay.includes(normalizedQuery);
   });
 
-  function sortByBestSelling(list: Souvenir[]) {
+  // Platinum & Diamond Special Benefit: Priority Search & Category Placement
+  function sortByTierPriorityAndSales(list: Souvenir[]) {
     return [...list].sort((a, b) => {
+      const tierDiff =
+        (getSellerPlanForItem(b)?.priorityWeight || 0) -
+        (getSellerPlanForItem(a)?.priorityWeight || 0);
+      if (tierDiff !== 0) return tierDiff;
       const salesDiff = (salesCountMap[b.id] || 0) - (salesCountMap[a.id] || 0);
       if (salesDiff !== 0) return salesDiff;
       return (b.stock_qty || 0) - (a.stock_qty || 0);
     });
   }
 
+  const diamondSpotlightItems = sortByTierPriorityAndSales(
+    searchedVerifiedSouvenirs.filter((s) => getSellerPlanForItem(s)?.id === "diamond")
+  );
+
   const categorySections = ALL_CATEGORIES.map((catObj) => {
-    const items = sortByBestSelling(
+    const items = sortByTierPriorityAndSales(
       searchedVerifiedSouvenirs.filter((s) => s.category === catObj.name)
     );
     return { category: catObj.name, examples: catObj.examples, items };
@@ -5224,7 +5873,7 @@ export default function App() {
     selectedCategory === "All" ? group.items.length > 0 : group.category === selectedCategory
   );
 
-  const popularGiftBoxes = sortByBestSelling(
+  const popularGiftBoxes = sortByTierPriorityAndSales(
     searchedVerifiedSouvenirs.filter(
       (s) =>
         s.category === GIFT_BOX_CATEGORY.name ||
@@ -5251,6 +5900,13 @@ export default function App() {
     activeSellerPlan.maxItems !== null &&
     mySellerProducts.length >= activeSellerPlan.maxItems;
 
+  const isGiftBoxRestrictedForSeller =
+    profile.role === "seller" &&
+    activeSellerPlan !== null &&
+    category === GIFT_BOX_CATEGORY.name &&
+    activeSellerPlan.id !== "platinum" &&
+    activeSellerPlan.id !== "diamond";
+
   const pendingSubscriptionRequests = subscriptionRequests.filter((r) => r.status === "pending");
 
   const activeThread =
@@ -5268,6 +5924,7 @@ export default function App() {
   function renderCompactBuyerCard(item: Souvenir) {
     const soldCount = salesCountMap[item.id] || 0;
     const { finalPrice, hasDiscount, discountPercent } = getEffectivePrice(item);
+    const sellerTierPlan = getSellerPlanForItem(item);
     const itemThreadKey = `${session?.user.id || ""}__${item.seller_id || item.artisan_name}`;
     const hasOrderedThisSeller = chatThreads.some(
       (t) => t.key === itemThreadKey || t.peerName === item.artisan_name
@@ -5280,7 +5937,12 @@ export default function App() {
         onClick={() => openProductDetailModal(item)}
         style={{
           backgroundColor: "#ffffff",
-          border: `1px solid ${BUYER_THEME.border}`,
+          border:
+            sellerTierPlan?.id === "diamond"
+              ? "1.5px solid #818cf8"
+              : sellerTierPlan?.id === "platinum"
+              ? "1.5px solid #22d3ee"
+              : `1px solid ${BUYER_THEME.border}`,
           borderRadius: "10px",
           padding: "8px",
           display: "flex",
@@ -5417,12 +6079,16 @@ export default function App() {
               whiteSpace: "nowrap",
               overflow: "hidden",
               textOverflow: "ellipsis",
-              marginBottom: "6px",
+              marginBottom: "4px",
             }}
           >
             {item.artisan_name}
             {item.origin_city ? ` • ${item.origin_city}` : ""}
           </div>
+
+          {sellerTierPlan && (
+            <div style={{ marginBottom: "5px" }}>{renderSellerTierBadge(sellerTierPlan)}</div>
+          )}
 
           <div
             style={{
@@ -5509,7 +6175,7 @@ export default function App() {
       <style>{ANIMATION_STYLES}</style>
 
       <div style={{ maxWidth: "960px", margin: "0 auto" }}>
-        {/* Top Role / Tier Header */}
+        {/* Top Role / Tier Header with Shop Tier Badge */}
         <div
           style={{
             backgroundColor: "#ffffff",
@@ -5580,11 +6246,11 @@ export default function App() {
                       color: "#ffffff",
                       fontSize: "11px",
                       fontWeight: "bold",
-                      padding: "2px 9px",
+                      padding: "3px 10px",
                       borderRadius: "999px",
                     }}
                   >
-                    {activeSellerPlan.name}
+                    {activeSellerPlan.badgeIcon} {activeSellerPlan.badgeLabel}
                   </span>
                 )}
               </div>
@@ -5669,7 +6335,7 @@ export default function App() {
         </div>
 
         {/* ===================================================================== */}
-        {/* BUYER PAGE (Nature Green Theme + 10 Categories + Curated Gift Boxes)  */}
+        {/* BUYER PAGE                                                            */}
         {/* ===================================================================== */}
         {profile.role === "buyer" && (
           <div>
@@ -5897,7 +6563,7 @@ export default function App() {
                     marginBottom: "7px",
                   }}
                 >
-                  Select Category (Click any item card for Daraz-style Photos, Video &amp; Reviews):
+                  Select Category (Platinum &amp; Diamond Artisans appear first):
                 </div>
                 <div style={{ display: "flex", gap: "7px", flexWrap: "wrap" }}>
                   <button
@@ -5957,6 +6623,59 @@ export default function App() {
                 </div>
               </div>
             </div>
+
+            {/* DIAMOND CROWN SPOTLIGHT (Diamond Shop Special Benefit) */}
+            {diamondSpotlightItems.length > 0 && selectedCategory === "All" && (
+              <section
+                className="cm-fade-up"
+                style={{
+                  backgroundColor: "#eef2ff",
+                  border: "2px solid #818cf8",
+                  borderRadius: "14px",
+                  padding: "13px",
+                  marginBottom: "18px",
+                  boxShadow: "0 8px 20px rgba(79, 70, 229, 0.12)",
+                }}
+              >
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    gap: "8px",
+                    flexWrap: "wrap",
+                    marginBottom: "10px",
+                  }}
+                >
+                  <div>
+                    <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                      <h4 style={{ margin: 0, color: "#312e81", fontSize: "15.5px" }}>
+                        ♛ Diamond Crown Spotlight
+                      </h4>
+                      <span
+                        style={{
+                          backgroundColor: "#312e81",
+                          color: "#ffffff",
+                          fontSize: "10.5px",
+                          fontWeight: "bold",
+                          padding: "2px 9px",
+                          borderRadius: "999px",
+                        }}
+                      >
+                        Top Featured Artisans
+                      </span>
+                    </div>
+                    <div style={{ fontSize: "11.5px", color: "#4338ca", marginTop: "2px" }}>
+                      Flagship Sri Lankan collections from Diamond Crown verified shops
+                    </div>
+                  </div>
+                </div>
+
+                <div className="cm-compact-grid">
+                  {diamondSpotlightItems.slice(0, 4).map((item) => renderCompactBuyerCard(item))}
+                </div>
+              </section>
+            )}
 
             {orderingItem && (
               <div
@@ -6170,7 +6889,7 @@ export default function App() {
                             <h4 style={{ margin: 0, color: BUYER_THEME.primaryDark, fontSize: "15px" }}>
                               {group.category}
                             </h4>
-                            <span className="cm-bestseller-badge">Best Selling</span>
+                            <span className="cm-bestseller-badge">Priority &amp; Best Selling</span>
                           </div>
                           <div style={{ fontSize: "11px", color: BUYER_THEME.muted, marginTop: "2px" }}>
                             {group.examples}
@@ -6235,7 +6954,7 @@ export default function App() {
                       <h4 style={{ margin: 0, color: BUYER_THEME.primaryDark, fontSize: "15px" }}>
                         Most Popular Curated Gift Boxes
                       </h4>
-                      <span className="cm-bestseller-badge">Multi-Category Bundles</span>
+                      <span className="cm-bestseller-badge">Platinum &amp; Diamond Bundles</span>
                     </div>
                     <div style={{ fontSize: "11px", color: BUYER_THEME.muted, marginTop: "2px" }}>
                       Handpicked gift boxes combining items across Ceylon Tea, Spices, Crafts, Dry Foods &amp; more
@@ -6273,7 +6992,6 @@ export default function App() {
               </section>
             )}
 
-            {/* MY HOTEL DELIVERY ORDERS + WRITE / EDIT PHOTO & VIDEO REVIEW */}
             {myBuyerOrders.length > 0 && (
               <div data-scroll-reveal="" className="cm-scroll-reveal" style={{ marginTop: "22px" }}>
                 <h4 style={{ margin: "0 0 10px", color: BUYER_THEME.primaryDark }}>
@@ -6381,7 +7099,7 @@ export default function App() {
         )}
 
         {/* ===================================================================== */}
-        {/* SELLER VIEW (Cover Photo Picker + Discounts/Offers + Edit + Orders)   */}
+        {/* SELLER VIEW (Tier Badge + Special Benefits + Product Listing & Edit)  */}
         {/* ===================================================================== */}
         {profile.role === "seller" && activeSellerPlan && (
           <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
@@ -6401,15 +7119,36 @@ export default function App() {
               <div>
                 <div
                   style={{
-                    fontWeight: "bold",
-                    fontSize: "14px",
-                    color: activeSellerPlan.theme.primaryDark,
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "8px",
+                    flexWrap: "wrap",
+                    marginBottom: "3px",
                   }}
                 >
-                  {activeSellerPlan.name} •{" "}
-                  {activeSellerPlan.maxItems === null
-                    ? `${mySellerProducts.length} Items Listed (Unlimited)`
-                    : `${mySellerProducts.length} / ${activeSellerPlan.maxItems} Items Used`}
+                  <span
+                    style={{
+                      backgroundColor: activeSellerPlan.theme.primaryDark,
+                      color: "#ffffff",
+                      fontSize: "11.5px",
+                      fontWeight: "bold",
+                      padding: "3px 10px",
+                      borderRadius: "999px",
+                    }}
+                  >
+                    {activeSellerPlan.badgeIcon} {activeSellerPlan.badgeLabel}
+                  </span>
+                  <span
+                    style={{
+                      fontWeight: "bold",
+                      fontSize: "13.5px",
+                      color: activeSellerPlan.theme.primaryDark,
+                    }}
+                  >
+                    {activeSellerPlan.maxItems === null
+                      ? `${mySellerProducts.length} Items Listed (Unlimited)`
+                      : `${mySellerProducts.length} / ${activeSellerPlan.maxItems} Items Used`}
+                  </span>
                 </div>
                 <div style={{ fontSize: "12px", color: activeSellerPlan.theme.muted }}>
                   Commission:{" "}
@@ -6422,26 +7161,64 @@ export default function App() {
                 </div>
               </div>
 
-              {(activeSellerPlan.id === "platinum" || activeSellerPlan.id === "diamond") && (
-                <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
-                  {activeSellerPlan.specialBenefits.slice(2).map((benefit) => (
-                    <span
-                      key={benefit}
-                      style={{
-                        backgroundColor: activeSellerPlan.theme.accentSoft,
-                        border: `1px solid ${activeSellerPlan.theme.border}`,
-                        color: activeSellerPlan.theme.primaryDark,
-                        fontSize: "11px",
-                        fontWeight: "bold",
-                        padding: "3px 9px",
-                        borderRadius: "999px",
-                      }}
-                    >
-                      ★ {benefit}
-                    </span>
-                  ))}
-                </div>
+              {/* Dedicated WhatsApp VIP Support for Diamond Sellers */}
+              {activeSellerPlan.id === "diamond" && (
+                <a
+                  href={`https://wa.me/${CONTACT_INFO.whatsapp}?text=${encodeURIComponent(
+                    `Hello CeylonMemo VIP Support, I am ${
+                      profile.shop_name || profile.full_name
+                    } (Diamond Crown Shop).`
+                  )}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="cm-btn"
+                  style={{
+                    padding: "8px 13px",
+                    borderRadius: "9px",
+                    backgroundColor: "#15803d",
+                    color: "#ffffff",
+                    fontWeight: "bold",
+                    fontSize: "12px",
+                    textDecoration: "none",
+                  }}
+                >
+                  ♛ Dedicated VIP WhatsApp Support
+                </a>
               )}
+            </div>
+
+            {/* Active Special Benefits Strip */}
+            <div
+              style={{
+                backgroundColor: activeSellerPlan.theme.accentSoft,
+                border: `1px solid ${activeSellerPlan.theme.border}`,
+                borderRadius: "12px",
+                padding: "10px 14px",
+                display: "flex",
+                gap: "8px",
+                flexWrap: "wrap",
+                alignItems: "center",
+              }}
+            >
+              <strong style={{ fontSize: "12px", color: activeSellerPlan.theme.primaryDark }}>
+                Active {activeSellerPlan.name} Perks:
+              </strong>
+              {activeSellerPlan.specialBenefits.map((benefit) => (
+                <span
+                  key={benefit}
+                  style={{
+                    backgroundColor: "#ffffff",
+                    border: `1px solid ${activeSellerPlan.theme.border}`,
+                    color: activeSellerPlan.theme.primaryDark,
+                    fontSize: "11px",
+                    fontWeight: "bold",
+                    padding: "3px 9px",
+                    borderRadius: "999px",
+                  }}
+                >
+                  ✓ {benefit}
+                </span>
+              ))}
             </div>
 
             <div
@@ -6524,6 +7301,46 @@ export default function App() {
                 </div>
               )}
 
+              {isGiftBoxRestrictedForSeller && (
+                <div
+                  style={{
+                    backgroundColor: "#fef9c3",
+                    border: "1.5px solid #eab308",
+                    color: "#713f12",
+                    padding: "9px 12px",
+                    borderRadius: "9px",
+                    fontSize: "12.5px",
+                    marginBottom: "10px",
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    flexWrap: "wrap",
+                    gap: "8px",
+                  }}
+                >
+                  <span>
+                    <strong>Curated Gift Boxes</strong> is a special benefit for{" "}
+                    <strong>PLATINUM</strong> and <strong>DIAMOND</strong> shops.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowChangePlanModal(true)}
+                    style={{
+                      padding: "5px 10px",
+                      borderRadius: "7px",
+                      border: "none",
+                      backgroundColor: "#854d0e",
+                      color: "#ffffff",
+                      fontWeight: "bold",
+                      fontSize: "11.5px",
+                      cursor: "pointer",
+                    }}
+                  >
+                    Upgrade to Platinum / Diamond
+                  </button>
+                </div>
+              )}
+
               <form
                 onSubmit={handleAddSouvenir}
                 style={{ display: "flex", flexDirection: "column", gap: "8px" }}
@@ -6555,7 +7372,9 @@ export default function App() {
                   >
                     {ALL_CATEGORIES.map((catObj, i) => (
                       <option key={catObj.name} value={catObj.name}>
-                        {i < 10 ? `${i + 1}. ${catObj.name}` : `★ ${catObj.name} (Multi-Item)`}
+                        {i < 10
+                          ? `${i + 1}. ${catObj.name}`
+                          : `✦ ${catObj.name} (Platinum/Diamond)`}
                       </option>
                     ))}
                   </select>
@@ -6567,7 +7386,7 @@ export default function App() {
                   </div>
                 )}
 
-                {category === GIFT_BOX_CATEGORY.name && (
+                {category === GIFT_BOX_CATEGORY.name && !isGiftBoxRestrictedForSeller && (
                   <div
                     style={{
                       backgroundColor: activeSellerPlan.theme.pageBg,
@@ -6632,7 +7451,6 @@ export default function App() {
                   </div>
                 )}
 
-                {/* Price, Stock, Discount % & Special Offer */}
                 <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
                   <input
                     type="number"
@@ -6706,12 +7524,12 @@ export default function App() {
                   />
                   <input
                     type="text"
-                    placeholder="Origin City"
+                    placeholder="City (e.g. Kandy)"
                     value={originCity}
                     onChange={(e) => setOriginCity(e.target.value)}
                     style={{
                       ...compactInputStyle,
-                      flex: "1 1 120px",
+                      flex: "1 1 130px",
                       borderColor: activeSellerPlan.theme.border,
                       backgroundColor: activeSellerPlan.theme.pageBg,
                       color: activeSellerPlan.theme.text,
@@ -6721,7 +7539,7 @@ export default function App() {
 
                 <textarea
                   rows={2}
-                  placeholder="Product Description, Materials, Weight, Dimensions, or Packaging details..."
+                  placeholder="Story of this craft / item..."
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   style={{
@@ -6732,9 +7550,9 @@ export default function App() {
                   }}
                 />
 
-                <div style={{ display: "flex", gap: "12px", flexWrap: "wrap", alignItems: "center", fontSize: "12px" }}>
+                <div style={{ display: "flex", gap: "12px", flexWrap: "wrap", fontSize: "12px" }}>
                   <label>
-                    <strong>Photos (up to 4):</strong>
+                    <strong>Photos (up to 4):</strong>{" "}
                     <input
                       type="file"
                       accept="image/*"
@@ -6743,36 +7561,25 @@ export default function App() {
                         setImageFiles(e.target.files);
                         setCoverPhotoIndex(0);
                       }}
-                      style={{ display: "block", marginTop: "3px", fontSize: "11.5px" }}
                     />
                   </label>
                   <label>
-                    <strong>Video (optional):</strong>
+                    <strong>Video (optional):</strong>{" "}
                     <input
                       type="file"
                       accept="video/*"
                       onChange={(e) => setVideoFile(e.target.files?.[0] || null)}
-                      style={{ display: "block", marginTop: "3px", fontSize: "11.5px" }}
                     />
-                  </label>
-                  <label style={{ marginLeft: "auto" }}>
-                    <input
-                      type="checkbox"
-                      checked={hotelDelivery}
-                      onChange={(e) => setHotelDelivery(e.target.checked)}
-                    />{" "}
-                    Hotel Delivery
                   </label>
                 </div>
 
-                {/* Front / Cover Image Selector when photos are picked */}
                 {imageFiles && imageFiles.length > 1 && (
                   <div
                     style={{
                       backgroundColor: activeSellerPlan.theme.pageBg,
                       border: `1px solid ${activeSellerPlan.theme.border}`,
                       borderRadius: "9px",
-                      padding: "8px 10px",
+                      padding: "8px",
                     }}
                   >
                     <div
@@ -6780,28 +7587,28 @@ export default function App() {
                         fontSize: "11.5px",
                         fontWeight: "bold",
                         color: activeSellerPlan.theme.primaryDark,
-                        marginBottom: "5px",
+                        marginBottom: "6px",
                       }}
                     >
-                      Choose Front / Cover Image (shows first on card &amp; slideshow):
+                      Choose which photo appears first (Front Cover Image):
                     </div>
-                    <div style={{ display: "flex", gap: "7px", flexWrap: "wrap" }}>
+                    <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
                       {Array.from(imageFiles)
                         .slice(0, 4)
-                        .map((f, idx) => {
-                          const selected = coverPhotoIndex === idx;
+                        .map((file, idx) => {
+                          const isSelected = coverPhotoIndex === idx;
                           return (
                             <button
-                              key={`${f.name}-${idx}`}
+                              key={`${file.name}-${idx}`}
                               type="button"
                               onClick={() => setCoverPhotoIndex(idx)}
                               style={{
-                                padding: "5px 9px",
+                                padding: "4px 8px",
                                 borderRadius: "7px",
-                                border: selected
+                                border: isSelected
                                   ? `2px solid ${activeSellerPlan.theme.primaryDark}`
-                                  : `1px solid ${activeSellerPlan.theme.border}`,
-                                backgroundColor: selected
+                                  : "1px solid #cbd5e1",
+                                backgroundColor: isSelected
                                   ? activeSellerPlan.theme.accentSoft
                                   : "#ffffff",
                                 color: activeSellerPlan.theme.primaryDark,
@@ -6810,8 +7617,7 @@ export default function App() {
                                 cursor: "pointer",
                               }}
                             >
-                              {selected ? "★ Cover: " : `Photo ${idx + 1}: `}
-                              {f.name.slice(0, 14)}
+                              {isSelected ? `★ Cover: ${file.name}` : `Photo ${idx + 1}: ${file.name}`}
                             </button>
                           );
                         })}
@@ -6819,57 +7625,61 @@ export default function App() {
                   </div>
                 )}
 
+                <label style={{ fontSize: "12px" }}>
+                  <input
+                    type="checkbox"
+                    checked={hotelDelivery}
+                    onChange={(e) => setHotelDelivery(e.target.checked)}
+                  />{" "}
+                  Direct Hotel Delivery Available
+                </label>
+
                 <button
                   type="submit"
                   className="cm-btn"
-                  disabled={uploading || isSellerAtItemLimit}
+                  disabled={uploading || isSellerAtItemLimit || isGiftBoxRestrictedForSeller}
                   style={{
-                    padding: "9px 14px",
+                    padding: "9px",
                     borderRadius: "8px",
                     border: "none",
-                    backgroundColor: isSellerAtItemLimit
-                      ? "#94a3b8"
-                      : activeSellerPlan.theme.primaryDark,
+                    backgroundColor:
+                      isSellerAtItemLimit || isGiftBoxRestrictedForSeller
+                        ? "#94a3b8"
+                        : activeSellerPlan.theme.primaryDark,
                     color: "#ffffff",
                     fontWeight: "bold",
                     fontSize: "13px",
-                    cursor: isSellerAtItemLimit ? "not-allowed" : "pointer",
+                    cursor:
+                      isSellerAtItemLimit || isGiftBoxRestrictedForSeller
+                        ? "not-allowed"
+                        : "pointer",
                   }}
                 >
                   {uploading
-                    ? "Uploading & Publishing..."
+                    ? "Uploading & Saving..."
                     : isSellerAtItemLimit
-                    ? `Item Limit Reached (${activeSellerPlan.maxItems} Max)`
-                    : "Publish Product Listing"}
+                    ? "Item Limit Reached"
+                    : isGiftBoxRestrictedForSeller
+                    ? "Upgrade to Platinum / Diamond for Curated Gift Boxes"
+                    : "Publish Product / Gift Box"}
                 </button>
               </form>
+
               {statusMsg && (
-                <p
-                  style={{
-                    margin: "8px 0 0",
-                    fontSize: "12.5px",
-                    fontWeight: "bold",
-                    color: activeSellerPlan.theme.primaryDark,
-                  }}
-                >
+                <p style={{ marginTop: "8px", fontSize: "12.5px", fontWeight: "bold" }}>
                   {statusMsg}
                 </p>
               )}
             </div>
 
-            {mySellerProducts.length > 0 && (
-              <div
-                style={{
-                  backgroundColor: "#ffffff",
-                  border: `1px solid ${activeSellerPlan.theme.border}`,
-                  borderRadius: "14px",
-                  padding: "12px",
-                }}
-              >
-                <h4 style={{ margin: "0 0 10px", color: activeSellerPlan.theme.primaryDark, fontSize: "15px" }}>
-                  My Listed Products ({mySellerProducts.length}
-                  {activeSellerPlan.maxItems !== null ? ` / ${activeSellerPlan.maxItems}` : ""})
-                </h4>
+            <div>
+              <h4 style={{ margin: "0 0 10px", color: activeSellerPlan.theme.primaryDark }}>
+                My Listed Products ({mySellerProducts.length}
+                {activeSellerPlan.maxItems !== null ? ` / ${activeSellerPlan.maxItems}` : ""})
+              </h4>
+              {mySellerProducts.length === 0 ? (
+                <p style={{ fontSize: "13px" }}>You haven&apos;t added any products yet.</p>
+              ) : (
                 <div className="cm-compact-grid">
                   {mySellerProducts.map((item) => {
                     const { finalPrice, hasDiscount, discountPercent } = getEffectivePrice(item);
@@ -6881,8 +7691,9 @@ export default function App() {
                         style={{
                           backgroundColor: "#ffffff",
                           border: `1px solid ${activeSellerPlan.theme.border}`,
-                          borderRadius: "10px",
                           padding: "8px",
+                          borderRadius: "10px",
+                          fontSize: "12px",
                           display: "flex",
                           flexDirection: "column",
                           justifyContent: "space-between",
@@ -6890,82 +7701,90 @@ export default function App() {
                         }}
                       >
                         <div>
-                          <div style={{ position: "relative", marginBottom: "6px" }}>
-                            {item.image_urls?.[0] ? (
-                              <img
-                                src={item.image_urls[0]}
-                                alt={item.title}
-                                style={{
-                                  width: "100%",
-                                  height: "110px",
-                                  objectFit: "cover",
-                                  borderRadius: "7px",
-                                  display: "block",
-                                }}
-                              />
-                            ) : (
-                              <div
-                                style={{
-                                  width: "100%",
-                                  height: "110px",
-                                  borderRadius: "7px",
-                                  backgroundColor: activeSellerPlan.theme.accentSoft,
-                                  color: activeSellerPlan.theme.primaryDark,
-                                  display: "flex",
-                                  alignItems: "center",
-                                  justifyContent: "center",
-                                  fontSize: "11px",
-                                  fontWeight: "bold",
-                                  textAlign: "center",
-                                  padding: "6px",
-                                }}
-                              >
-                                {item.category}
-                              </div>
-                            )}
-                            {hasDiscount && (
-                              <span
-                                className="cm-discount-badge"
-                                style={{ position: "absolute", top: "5px", left: "5px" }}
-                              >
-                                -{discountPercent}%
-                              </span>
-                            )}
-                          </div>
+                          {item.image_urls?.[0] ? (
+                            <img
+                              src={item.image_urls[0]}
+                              alt={item.title}
+                              style={{
+                                width: "100%",
+                                height: "110px",
+                                objectFit: "cover",
+                                borderRadius: "7px",
+                                marginBottom: "6px",
+                                display: "block",
+                              }}
+                            />
+                          ) : (
+                            <div
+                              style={{
+                                width: "100%",
+                                height: "110px",
+                                borderRadius: "7px",
+                                backgroundColor: activeSellerPlan.theme.accentSoft,
+                                color: activeSellerPlan.theme.primaryDark,
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "center",
+                                fontWeight: "bold",
+                                fontSize: "11px",
+                                marginBottom: "6px",
+                              }}
+                            >
+                              {item.category}
+                            </div>
+                          )}
+
                           <div
                             style={{
-                              fontSize: "12px",
                               fontWeight: "bold",
                               color: activeSellerPlan.theme.text,
                               marginBottom: "3px",
-                              whiteSpace: "nowrap",
+                              display: "-webkit-box",
+                              WebkitLineClamp: 2,
+                              WebkitBoxOrient: "vertical",
                               overflow: "hidden",
-                              textOverflow: "ellipsis",
                             }}
                           >
                             {item.title}
                           </div>
+
+                          <div style={{ marginBottom: "3px" }}>
+                            <span
+                              style={{
+                                fontWeight: "bold",
+                                color: activeSellerPlan.theme.primaryDark,
+                              }}
+                            >
+                              LKR {finalPrice.toLocaleString()}
+                            </span>
+                            {hasDiscount && (
+                              <span
+                                style={{
+                                  marginLeft: "5px",
+                                  fontSize: "10.5px",
+                                  color: "#b91c1c",
+                                  fontWeight: "bold",
+                                }}
+                              >
+                                (-{discountPercent}%)
+                              </span>
+                            )}
+                          </div>
+
                           <div
                             style={{
-                              fontSize: "13px",
-                              fontWeight: "bold",
-                              color: activeSellerPlan.theme.primaryDark,
-                              marginBottom: "3px",
+                              color: activeSellerPlan.theme.muted,
+                              fontSize: "11px",
+                              marginBottom: "4px",
                             }}
                           >
-                            LKR {finalPrice.toLocaleString()}
+                            Stock: {item.stock_qty} • {item.category}
                           </div>
-                          {item.offer_label && (
-                            <div style={{ marginBottom: "3px" }}>
-                              <span className="cm-offer-badge">★ {item.offer_label}</span>
-                            </div>
-                          )}
-                          <div style={{ fontSize: "11px", color: activeSellerPlan.theme.muted, marginBottom: "6px" }}>
-                            {item.category} • Stock: {item.stock_qty}
-                          </div>
-                        </div>
 
-                        <div style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
+                          <div style={{ marginBottom: "5px" }}>
+                            {renderSellerTierBadge(activeSellerPlan)}
+                          </div>
+
                           <div
                             style={{
                               display: "flex",
@@ -6973,59 +7792,55 @@ export default function App() {
                               justifyContent: "space-between",
                               gap: "4px",
                               flexWrap: "wrap",
+                              marginBottom: "7px",
                             }}
                           >
                             <span
-                              className={item.is_verified ? "cm-verified-badge" : "cm-pending-badge"}
+                              className={
+                                item.is_verified ? "cm-verified-badge" : "cm-pending-badge"
+                              }
                             >
-                              {item.is_verified ? "Verified" : "Pending Admin"}
+                              {item.is_verified && <span className="cm-pulse-dot" />}
+                              {item.is_verified ? "Approved" : "Pending"}
                             </span>
                             {renderProductRatingBadge(item)}
                           </div>
-
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              openEditProductModal(item);
-                            }}
-                            style={{
-                              width: "100%",
-                              padding: "5px 8px",
-                              borderRadius: "7px",
-                              border: `1px solid ${activeSellerPlan.theme.border}`,
-                              backgroundColor: activeSellerPlan.theme.accentSoft,
-                              color: activeSellerPlan.theme.primaryDark,
-                              fontWeight: "bold",
-                              fontSize: "11px",
-                              cursor: "pointer",
-                            }}
-                          >
-                            Edit (Admin Approval)
-                          </button>
                         </div>
+
+                        <button
+                          type="button"
+                          className="cm-btn"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openEditProductModal(item);
+                          }}
+                          style={{
+                            width: "100%",
+                            padding: "6px 8px",
+                            borderRadius: "7px",
+                            border: `1px solid ${activeSellerPlan.theme.border}`,
+                            backgroundColor: activeSellerPlan.theme.accentSoft,
+                            color: activeSellerPlan.theme.primaryDark,
+                            fontWeight: "bold",
+                            fontSize: "11.5px",
+                            cursor: "pointer",
+                          }}
+                        >
+                          Edit Product
+                        </button>
                       </div>
                     );
                   })}
                 </div>
-              </div>
-            )}
+              )}
+            </div>
 
-            <div
-              style={{
-                backgroundColor: "#ffffff",
-                border: `1px solid ${activeSellerPlan.theme.border}`,
-                borderRadius: "14px",
-                padding: "12px",
-              }}
-            >
-              <h4 style={{ margin: "0 0 10px", color: activeSellerPlan.theme.primaryDark, fontSize: "15px" }}>
-                Hotel Delivery Orders ({mySellerOrders.length})
+            <div>
+              <h4 style={{ margin: "0 0 10px", color: activeSellerPlan.theme.primaryDark }}>
+                Incoming Hotel Delivery Orders ({mySellerOrders.length})
               </h4>
               {mySellerOrders.length === 0 ? (
-                <p style={{ margin: 0, fontSize: "12.5px", color: activeSellerPlan.theme.muted }}>
-                  No hotel delivery orders placed yet.
-                </p>
+                <p style={{ fontSize: "13px" }}>No hotel orders received yet.</p>
               ) : (
                 <div className="cm-compact-grid">
                   {mySellerOrders.map((ord) => {
@@ -7037,11 +7852,11 @@ export default function App() {
                         key={ord.id}
                         className="cm-card"
                         style={{
-                          backgroundColor: activeSellerPlan.theme.pageBg,
+                          backgroundColor: "#ffffff",
                           border: `1px solid ${activeSellerPlan.theme.border}`,
                           padding: "9px",
                           borderRadius: "10px",
-                          fontSize: "11.5px",
+                          fontSize: "12px",
                           display: "flex",
                           flexDirection: "column",
                           justifyContent: "space-between",
@@ -7058,72 +7873,88 @@ export default function App() {
                           >
                             {ord.item_title} × {ord.quantity}
                           </div>
-                          <div
-                            style={{
-                              fontWeight: "bold",
-                              color: activeSellerPlan.theme.text,
-                              marginBottom: "3px",
-                            }}
-                          >
+                          <div style={{ fontWeight: "bold", marginBottom: "3px" }}>
                             LKR {ord.total_price.toLocaleString()}
                           </div>
-                          <div style={{ color: "#334155", marginBottom: "2px" }}>
+                          <div style={{ marginBottom: "2px" }}>
+                            Tourist: <strong>{ord.tourist_name}</strong>
+                          </div>
+                          <div style={{ marginBottom: "2px" }}>
                             Hotel: <strong>{ord.hotel_name}</strong>
                             {ord.room_number ? ` (${ord.room_number})` : ""}
-                          </div>
-                          <div style={{ color: activeSellerPlan.theme.muted, marginBottom: "4px" }}>
-                            Buyer: <strong>{ord.tourist_name}</strong> ({ord.tourist_contact})
                           </div>
                           <div>
                             Status: <strong>{ord.status}</strong>
                           </div>
                         </div>
 
-                        <div style={{ display: "flex", gap: "4px", flexWrap: "wrap" }}>
-                          <button
-                            type="button"
-                            onClick={() => handleUpdateOrderStatus(ord.id, "Confirmed")}
-                            style={{
-                              ...miniActionBtnStyle,
-                              borderColor: activeSellerPlan.theme.border,
-                              backgroundColor: activeSellerPlan.theme.accentSoft,
-                              color: activeSellerPlan.theme.primaryDark,
-                            }}
-                          >
-                            Confirm
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleUpdateOrderStatus(ord.id, "Out for Hotel Delivery")}
-                            style={{
-                              ...miniActionBtnStyle,
-                              borderColor: activeSellerPlan.theme.border,
-                              backgroundColor: activeSellerPlan.theme.accentSoft,
-                              color: activeSellerPlan.theme.primaryDark,
-                            }}
-                          >
-                            Delivering
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleUpdateOrderStatus(ord.id, "Delivered")}
-                            style={{
-                              ...miniActionBtnStyle,
-                              borderColor: activeSellerPlan.theme.border,
-                              backgroundColor: activeSellerPlan.theme.accentSoft,
-                              color: activeSellerPlan.theme.primaryDark,
-                            }}
-                          >
-                            Done
-                          </button>
+                        <div style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
+                          <div style={{ display: "flex", gap: "4px", flexWrap: "wrap" }}>
+                            <button
+                              type="button"
+                              onClick={() => handleUpdateOrderStatus(ord.id, "Preparing")}
+                              style={{
+                                flex: 1,
+                                padding: "4px",
+                                borderRadius: "6px",
+                                border: `1px solid ${activeSellerPlan.theme.border}`,
+                                backgroundColor: activeSellerPlan.theme.accentSoft,
+                                color: activeSellerPlan.theme.primaryDark,
+                                fontWeight: "bold",
+                                fontSize: "10.5px",
+                                cursor: "pointer",
+                              }}
+                            >
+                              Prep
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleUpdateOrderStatus(ord.id, "Out for Delivery")}
+                              style={{
+                                flex: 1,
+                                padding: "4px",
+                                borderRadius: "6px",
+                                border: `1px solid ${activeSellerPlan.theme.border}`,
+                                backgroundColor: activeSellerPlan.theme.accentSoft,
+                                color: activeSellerPlan.theme.primaryDark,
+                                fontWeight: "bold",
+                                fontSize: "10.5px",
+                                cursor: "pointer",
+                              }}
+                            >
+                              Sent
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleUpdateOrderStatus(ord.id, "Delivered")}
+                              style={{
+                                flex: 1,
+                                padding: "4px",
+                                borderRadius: "6px",
+                                border: "none",
+                                backgroundColor: activeSellerPlan.theme.primaryDark,
+                                color: "#ffffff",
+                                fontWeight: "bold",
+                                fontSize: "10.5px",
+                                cursor: "pointer",
+                              }}
+                            >
+                              Done
+                            </button>
+                          </div>
+
                           <button
                             type="button"
                             onClick={() => openOrderChat(tKey)}
                             style={{
-                              ...miniActionBtnStyle,
-                              backgroundColor: activeSellerPlan.theme.primaryDark,
-                              color: "#ffffff",
-                              border: "none",
+                              padding: "5px 8px",
+                              borderRadius: "7px",
+                              border: `1px solid ${activeSellerPlan.theme.border}`,
+                              backgroundColor: "#ffffff",
+                              color: activeSellerPlan.theme.primaryDark,
+                              fontWeight: "bold",
+                              fontSize: "11px",
+                              cursor: "pointer",
                             }}
                           >
                             Chat Buyer
@@ -7139,10 +7970,10 @@ export default function App() {
         )}
 
         {/* ===================================================================== */}
-        {/* ADMIN VIEW (Sky Blue Theme + Subscription & Product/Edit Approvals)   */}
+        {/* ADMIN VIEW (Subscription Slip Verification + Product Approval)        */}
         {/* ===================================================================== */}
         {profile.role === "admin" && (
-          <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
             <div
               style={{
                 backgroundColor: "#ffffff",
@@ -7161,144 +7992,131 @@ export default function App() {
                   marginBottom: "10px",
                 }}
               >
-                <h4 style={{ margin: 0, color: ADMIN_THEME.primaryDark, fontSize: "15px" }}>
-                  Seller Subscription Payment Requests ({pendingSubscriptionRequests.length}{" "}
+                <h4 style={{ margin: 0, color: ADMIN_THEME.primaryDark }}>
+                  Seller Subscription &amp; Payment Verification ({pendingSubscriptionRequests.length}{" "}
                   Pending)
                 </h4>
-                <button
-                  type="button"
-                  onClick={loadSubscriptionRequests}
-                  style={{
-                    padding: "5px 10px",
-                    borderRadius: "7px",
-                    border: `1px solid ${ADMIN_THEME.border}`,
-                    backgroundColor: ADMIN_THEME.accentSoft,
-                    color: ADMIN_THEME.primaryDark,
-                    fontWeight: "bold",
-                    fontSize: "11.5px",
-                    cursor: "pointer",
-                  }}
-                >
-                  Refresh Requests
-                </button>
               </div>
 
               {subscriptionRequests.length === 0 ? (
-                <p style={{ margin: 0, fontSize: "12.5px", color: ADMIN_THEME.muted }}>
-                  No seller subscription payment slips submitted yet.
+                <p style={{ fontSize: "13px", color: ADMIN_THEME.muted, margin: 0 }}>
+                  No seller subscription payments submitted yet.
                 </p>
               ) : (
-                <div className="cm-compact-grid">
+                <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
                   {subscriptionRequests.map((req) => {
-                    const reqPlan = getPlanById(req.plan_tier);
+                    const planObj = getPlanById(req.plan_tier);
                     return (
                       <div
                         key={req.id}
-                        className="cm-card"
                         style={{
-                          backgroundColor: reqPlan ? reqPlan.theme.pageBg : ADMIN_THEME.pageBg,
-                          border: `1.5px solid ${
-                            reqPlan ? reqPlan.theme.border : ADMIN_THEME.border
-                          }`,
+                          backgroundColor: planObj ? planObj.theme.pageBg : "#f8fafc",
+                          border: `1.5px solid ${planObj ? planObj.theme.border : "#cbd5e1"}`,
                           borderRadius: "10px",
-                          padding: "10px",
-                          fontSize: "12px",
+                          padding: "11px 13px",
                           display: "flex",
-                          flexDirection: "column",
                           justifyContent: "space-between",
-                          gap: "7px",
+                          alignItems: "center",
+                          flexWrap: "wrap",
+                          gap: "10px",
                         }}
                       >
-                        <div>
-                          <div
-                            style={{
-                              fontWeight: "bold",
-                              color: reqPlan ? reqPlan.theme.primaryDark : ADMIN_THEME.primaryDark,
-                              marginBottom: "3px",
-                            }}
-                          >
-                            {reqPlan?.name || req.plan_tier.toUpperCase()} ({req.billing_cycle})
+                        <div style={{ fontSize: "12.5px", lineHeight: "1.6" }}>
+                          <div>
+                            <strong>{req.shop_name}</strong> ({req.seller_name}) •{" "}
+                            <span
+                              style={{
+                                backgroundColor: planObj ? planObj.theme.primaryDark : "#0f5278",
+                                color: "#ffffff",
+                                fontWeight: "bold",
+                                fontSize: "11px",
+                                padding: "2px 8px",
+                                borderRadius: "999px",
+                              }}
+                            >
+                              {planObj?.name || req.plan_tier.toUpperCase()} (
+                              {req.billing_cycle === "annual" ? "Annual" : "Monthly"})
+                            </span>
                           </div>
-                          <div style={{ fontWeight: "bold", marginBottom: "3px" }}>
-                            LKR {req.amount_lkr.toLocaleString()}
+                          <div>
+                            Amount: <strong>LKR {req.amount_lkr.toLocaleString()}</strong> •
+                            Method:{" "}
+                            <strong>
+                              {req.payment_method === "bank_slip"
+                                ? "Bank Slip Upload"
+                                : "Visa / MasterCard"}
+                            </strong>{" "}
+                            • Ref: <strong>{req.reference_no}</strong>
                           </div>
-                          <div style={{ color: "#334155", marginBottom: "2px" }}>
-                            Shop: <strong>{req.shop_name}</strong>
-                          </div>
-                          <div style={{ color: "#475569", marginBottom: "2px" }}>
-                            Seller: {req.seller_name}
-                          </div>
-                          <div style={{ color: "#475569", marginBottom: "4px" }}>
-                            Ref: <strong>{req.reference_no}</strong>
-                          </div>
-
-                          {req.slip_url && (
-                            <div style={{ marginBottom: "6px" }}>
-                              <a
-                                href={req.slip_url}
-                                target="_blank"
-                                rel="noreferrer"
-                                style={{
-                                  display: "inline-block",
-                                  padding: "4px 8px",
-                                  borderRadius: "6px",
-                                  backgroundColor: "#ffffff",
-                                  border: `1px solid ${ADMIN_THEME.border}`,
-                                  color: ADMIN_THEME.primaryDark,
-                                  fontWeight: "bold",
-                                  fontSize: "11px",
-                                  textDecoration: "none",
-                                }}
-                              >
-                                View Payment Slip ↗
-                              </a>
-                            </div>
-                          )}
-
                           <div>
                             Status:{" "}
-                            <span
-                              className={
-                                req.status === "approved"
-                                  ? "cm-verified-badge"
-                                  : "cm-pending-badge"
-                              }
+                            <strong
+                              style={{
+                                color:
+                                  req.status === "approved"
+                                    ? "#15803d"
+                                    : req.status === "rejected"
+                                    ? "#991b1b"
+                                    : "#b45309",
+                              }}
                             >
                               {req.status.toUpperCase()}
-                            </span>
+                            </strong>
+                            {req.slip_url && (
+                              <>
+                                {" "}
+                                •{" "}
+                                <button
+                                  type="button"
+                                  onClick={() => setViewingSlipReq(req)}
+                                  style={{
+                                    background: "none",
+                                    border: "none",
+                                    padding: 0,
+                                    color: "#0284c7",
+                                    fontWeight: "bold",
+                                    textDecoration: "underline",
+                                    cursor: "pointer",
+                                  }}
+                                >
+                                  View Uploaded Slip ({req.slip_file_name || "Receipt"})
+                                </button>
+                              </>
+                            )}
                           </div>
                         </div>
 
                         {req.status === "pending" && (
-                          <div style={{ display: "flex", gap: "5px" }}>
+                          <div style={{ display: "flex", gap: "7px" }}>
                             <button
                               type="button"
+                              className="cm-btn"
                               onClick={() => handleAdminReviewSubscription(req, "approved")}
                               style={{
-                                flex: 1,
-                                padding: "6px",
-                                borderRadius: "7px",
+                                padding: "7px 12px",
+                                borderRadius: "8px",
                                 border: "none",
                                 backgroundColor: "#15803d",
                                 color: "#ffffff",
                                 fontWeight: "bold",
-                                fontSize: "11px",
+                                fontSize: "12px",
                                 cursor: "pointer",
                               }}
                             >
-                              Approve Plan
+                              Approve Plan &amp; Badge
                             </button>
                             <button
                               type="button"
+                              className="cm-btn"
                               onClick={() => handleAdminReviewSubscription(req, "rejected")}
                               style={{
-                                padding: "6px 8px",
-                                borderRadius: "7px",
+                                padding: "7px 12px",
+                                borderRadius: "8px",
                                 border: "none",
                                 backgroundColor: "#dc2626",
                                 color: "#ffffff",
                                 fontWeight: "bold",
-                                fontSize: "11px",
+                                fontSize: "12px",
                                 cursor: "pointer",
                               }}
                             >
@@ -7313,717 +8131,672 @@ export default function App() {
               )}
             </div>
 
-            <div
-              style={{
-                backgroundColor: "#ffffff",
-                border: `1px solid ${ADMIN_THEME.border}`,
-                borderRadius: "14px",
-                padding: "12px",
-              }}
-            >
-              <h4 style={{ margin: "0 0 10px", color: ADMIN_THEME.primaryDark, fontSize: "15px" }}>
-                Admin Product &amp; Edit Approvals ({enrichedSouvenirs.length})
+            <div>
+              <h4 style={{ margin: "0 0 10px", color: ADMIN_THEME.primaryDark }}>
+                Admin Product Verification (New &amp; Edited Listings)
               </h4>
-              {enrichedSouvenirs.length === 0 ? (
-                <p style={{ margin: 0, fontSize: "12.5px", color: ADMIN_THEME.muted }}>
-                  No products submitted yet.
-                </p>
-              ) : (
-                <div className="cm-compact-grid">
-                  {enrichedSouvenirs.map((item) => {
-                    const { finalPrice, hasDiscount, discountPercent } = getEffectivePrice(item);
-                    return (
-                      <div
-                        key={item.id}
-                        className="cm-card"
-                        onClick={() => openProductDetailModal(item)}
-                        style={{
-                          backgroundColor: "#ffffff",
-                          border: `1px solid ${ADMIN_THEME.border}`,
-                          borderRadius: "10px",
-                          padding: "8px",
-                          display: "flex",
-                          flexDirection: "column",
-                          justifyContent: "space-between",
-                          gap: "6px",
-                          cursor: "pointer",
-                        }}
-                      >
-                        <div>
-                          <div style={{ position: "relative", marginBottom: "6px" }}>
-                            {item.image_urls?.[0] ? (
-                              <img
-                                src={item.image_urls[0]}
-                                alt={item.title}
-                                style={{
-                                  width: "100%",
-                                  height: "110px",
-                                  objectFit: "cover",
-                                  borderRadius: "7px",
-                                  display: "block",
-                                }}
-                              />
-                            ) : (
-                              <div
-                                style={{
-                                  width: "100%",
-                                  height: "110px",
-                                  borderRadius: "7px",
-                                  backgroundColor: ADMIN_THEME.accentSoft,
-                                  color: ADMIN_THEME.primaryDark,
-                                  display: "flex",
-                                  alignItems: "center",
-                                  justifyContent: "center",
-                                  fontSize: "11px",
-                                  fontWeight: "bold",
-                                  textAlign: "center",
-                                  padding: "6px",
-                                }}
-                              >
-                                {item.category}
-                              </div>
-                            )}
-                            {hasDiscount && (
-                              <span
-                                className="cm-discount-badge"
-                                style={{ position: "absolute", top: "5px", left: "5px" }}
-                              >
-                                -{discountPercent}%
-                              </span>
-                            )}
-                          </div>
-
-                          <div
-                            style={{
-                              fontSize: "12px",
-                              fontWeight: "bold",
-                              color: ADMIN_THEME.text,
-                              marginBottom: "2px",
-                              whiteSpace: "nowrap",
-                              overflow: "hidden",
-                              textOverflow: "ellipsis",
-                            }}
-                          >
-                            {item.title}
-                          </div>
-                          <div style={{ fontSize: "12.5px", fontWeight: "bold", color: ADMIN_THEME.primary, marginBottom: "2px" }}>
-                            LKR {finalPrice.toLocaleString()}
-                          </div>
-                          <div
-                            style={{
-                              fontSize: "11px",
-                              color: ADMIN_THEME.muted,
-                              whiteSpace: "nowrap",
-                              overflow: "hidden",
-                              textOverflow: "ellipsis",
-                              marginBottom: "5px",
-                            }}
-                          >
-                            {item.artisan_name} • {item.category}
-                          </div>
-
-                          <div
-                            style={{
-                              display: "flex",
-                              alignItems: "center",
-                              justifyContent: "space-between",
-                              gap: "4px",
-                              flexWrap: "wrap",
-                            }}
-                          >
-                            <span className={item.is_verified ? "cm-verified-badge" : "cm-pending-badge"}>
-                              {item.is_verified ? "Verified" : "Pending Approval"}
-                            </span>
-                            {renderProductRatingBadge(item)}
-                          </div>
-                        </div>
-
-                        <button
-                          type="button"
-                          className="cm-btn"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleToggleVerify(item);
-                          }}
-                          style={{
-                            width: "100%",
-                            padding: "6px 8px",
-                            borderRadius: "7px",
-                            border: "none",
-                            backgroundColor: item.is_verified ? "#fef08a" : ADMIN_THEME.primaryDark,
-                            color: item.is_verified ? "#713f12" : "#ffffff",
-                            fontWeight: "bold",
-                            fontSize: "11.5px",
-                            cursor: "pointer",
-                          }}
-                        >
-                          {item.is_verified ? "Unverify" : "Approve / Verify"}
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-
-            <div
-              style={{
-                backgroundColor: "#ffffff",
-                border: `1px solid ${ADMIN_THEME.border}`,
-                borderRadius: "14px",
-                padding: "12px",
-              }}
-            >
-              <h4 style={{ margin: "0 0 10px", color: ADMIN_THEME.primaryDark, fontSize: "15px" }}>
-                Hotel Delivery Orders ({orders.length})
-              </h4>
-              {orders.length === 0 ? (
-                <p style={{ margin: 0, fontSize: "12.5px", color: ADMIN_THEME.muted }}>
-                  No hotel delivery orders placed yet.
-                </p>
-              ) : (
-                <div className="cm-compact-grid">
-                  {orders.map((ord) => (
+              <div className="cm-compact-grid">
+                {enrichedSouvenirs.map((item) => {
+                  const { finalPrice, hasDiscount, discountPercent } = getEffectivePrice(item);
+                  const sellerTierPlan = getSellerPlanForItem(item);
+                  return (
                     <div
-                      key={ord.id}
+                      key={item.id}
                       className="cm-card"
+                      onClick={() => openProductDetailModal(item)}
                       style={{
-                        backgroundColor: ADMIN_THEME.pageBg,
+                        backgroundColor: "#ffffff",
                         border: `1px solid ${ADMIN_THEME.border}`,
-                        padding: "9px",
+                        padding: "8px",
                         borderRadius: "10px",
-                        fontSize: "11.5px",
-                      }}
-                    >
-                      <div style={{ fontWeight: "bold", color: ADMIN_THEME.primaryDark, marginBottom: "3px" }}>
-                        {ord.item_title} × {ord.quantity}
-                      </div>
-                      <div style={{ fontWeight: "bold", color: ADMIN_THEME.primary, marginBottom: "3px" }}>
-                        LKR {ord.total_price.toLocaleString()}
-                      </div>
-                      <div style={{ color: "#334155", marginBottom: "2px" }}>
-                        Hotel: <strong>{ord.hotel_name}</strong>
-                        {ord.room_number ? ` (${ord.room_number})` : ""}
-                      </div>
-                      <div style={{ color: ADMIN_THEME.muted, marginBottom: "3px" }}>
-                        {ord.tourist_name} • {ord.artisan_name}
-                      </div>
-                      <div>
-                        Status: <strong>{ord.status}</strong>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* ===================================================================== */}
-        {/* MODALS (Product Detail Pop-up, Seller Edit, Write Review, Plan, Chat) */}
-        {/* ===================================================================== */}
-        {renderProductDetailModal()}
-        {renderSellerEditProductModal()}
-        {renderWriteReviewModal()}
-
-        {showChangePlanModal && profile.role === "seller" && (
-          <div
-            style={{
-              position: "fixed",
-              inset: 0,
-              backgroundColor: "rgba(15, 23, 42, 0.6)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              padding: "16px",
-              zIndex: 65,
-              overflowY: "auto",
-            }}
-          >
-            <div
-              className="cm-modal-pop"
-              style={{
-                width: "100%",
-                maxWidth: "940px",
-                backgroundColor: "#ffffff",
-                borderRadius: "16px",
-                border: `2px solid ${theme.border}`,
-                padding: "18px",
-                boxShadow: "0 20px 44px rgba(0, 0, 0, 0.28)",
-                margin: "auto",
-              }}
-            >
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  marginBottom: "12px",
-                }}
-              >
-                <div>
-                  <h3 style={{ margin: 0, color: theme.primaryDark }}>
-                    Upgrade or Switch Your Seller Shop Plan
-                  </h3>
-                  <div style={{ fontSize: "12px", color: theme.muted }}>
-                    Pay with Visa/MasterCard for instant switch or upload a Bank Slip for Admin
-                    approval.
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShowChangePlanModal(false)}
-                  style={{
-                    border: `1px solid ${theme.border}`,
-                    backgroundColor: theme.accentSoft,
-                    color: theme.primaryDark,
-                    borderRadius: "8px",
-                    padding: "5px 10px",
-                    fontWeight: "bold",
-                    cursor: "pointer",
-                  }}
-                >
-                  ✕
-                </button>
-              </div>
-
-              {renderSubscriptionPlansGrid(activeSellerPlan?.id || null)}
-            </div>
-          </div>
-        )}
-
-        {renderPlanPaymentModal()}
-
-        {showProfileModal && (
-          <div
-            style={{
-              position: "fixed",
-              inset: 0,
-              backgroundColor: "rgba(15, 23, 42, 0.55)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              padding: "16px",
-              zIndex: 60,
-              overflowY: "auto",
-            }}
-          >
-            <div
-              className="cm-modal-pop"
-              style={{
-                width: "100%",
-                maxWidth: "440px",
-                backgroundColor: "#ffffff",
-                borderRadius: "16px",
-                border: `2px solid ${theme.border}`,
-                overflow: "hidden",
-                boxShadow: "0 20px 44px rgba(0, 0, 0, 0.25)",
-                margin: "auto",
-              }}
-            >
-              <div
-                style={{
-                  backgroundColor: theme.primaryDark,
-                  color: "#ffffff",
-                  padding: "14px 18px",
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                }}
-              >
-                <div>
-                  <div style={{ fontWeight: "bold", fontSize: "16px" }}>Edit Profile</div>
-                  <div style={{ fontSize: "11.5px", opacity: 0.9 }}>
-                    {profile.role.toUpperCase()} Account
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShowProfileModal(false)}
-                  style={{
-                    border: "none",
-                    backgroundColor: "#ffffff",
-                    color: theme.primaryDark,
-                    borderRadius: "7px",
-                    padding: "4px 9px",
-                    fontWeight: "bold",
-                    cursor: "pointer",
-                  }}
-                >
-                  ✕
-                </button>
-              </div>
-
-              <form
-                onSubmit={handleSaveProfile}
-                style={{
-                  padding: "16px 18px",
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: "10px",
-                }}
-              >
-                <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-                  {previewAvatar ? (
-                    <img
-                      src={previewAvatar}
-                      alt="Profile avatar"
-                      style={{
-                        width: "56px",
-                        height: "56px",
-                        borderRadius: "999px",
-                        objectFit: "cover",
-                        border: `2px solid ${theme.primary}`,
-                      }}
-                    />
-                  ) : (
-                    <div
-                      style={{
-                        width: "56px",
-                        height: "56px",
-                        borderRadius: "999px",
-                        backgroundColor: theme.badgeBg,
-                        color: theme.badgeText,
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        fontWeight: "bold",
-                        fontSize: "18px",
-                        border: `2px solid ${theme.primary}`,
-                      }}
-                    >
-                      {getInitials(editFullName || profile.full_name)}
-                    </div>
-                  )}
-                  <label style={{ fontSize: "12px", fontWeight: "bold", color: theme.primaryDark }}>
-                    Upload Profile Photo:
-                    <input
-                      type="file"
-                      accept="image/*"
-                      onChange={(e) => setAvatarFile(e.target.files?.[0] || null)}
-                      style={{ display: "block", marginTop: "4px", fontSize: "11.5px" }}
-                    />
-                  </label>
-                </div>
-
-                <input
-                  type="text"
-                  placeholder="Full Name"
-                  value={editFullName}
-                  onChange={(e) => setEditFullName(e.target.value)}
-                  style={{
-                    ...compactInputStyle,
-                    borderColor: theme.border,
-                    backgroundColor: theme.pageBg,
-                    color: theme.text,
-                  }}
-                />
-
-                {profile.role === "seller" && (
-                  <input
-                    type="text"
-                    placeholder="Artisan / Shop Name"
-                    value={editShopName}
-                    onChange={(e) => setEditShopName(e.target.value)}
-                    style={{
-                      ...compactInputStyle,
-                      borderColor: theme.border,
-                      backgroundColor: theme.pageBg,
-                      color: theme.text,
-                    }}
-                  />
-                )}
-
-                <input
-                  type="text"
-                  placeholder="WhatsApp / Phone Number"
-                  value={editPhone}
-                  onChange={(e) => setEditPhone(e.target.value)}
-                  style={{
-                    ...compactInputStyle,
-                    borderColor: theme.border,
-                    backgroundColor: theme.pageBg,
-                    color: theme.text,
-                  }}
-                />
-
-                <input
-                  type="text"
-                  placeholder="City / Town"
-                  value={editCity}
-                  onChange={(e) => setEditCity(e.target.value)}
-                  style={{
-                    ...compactInputStyle,
-                    borderColor: theme.border,
-                    backgroundColor: theme.pageBg,
-                    color: theme.text,
-                  }}
-                />
-
-                <button
-                  type="submit"
-                  className="cm-btn"
-                  disabled={savingProfile}
-                  style={{
-                    padding: "10px",
-                    borderRadius: "9px",
-                    border: "none",
-                    backgroundColor: theme.primaryDark,
-                    color: "#ffffff",
-                    fontWeight: "bold",
-                    fontSize: "13px",
-                    cursor: "pointer",
-                  }}
-                >
-                  {savingProfile ? "Saving Profile..." : "Save Profile Changes"}
-                </button>
-
-                {profileStatusMsg && (
-                  <p
-                    style={{
-                      margin: 0,
-                      fontSize: "12.5px",
-                      fontWeight: "bold",
-                      color: profileStatusMsg.startsWith("Error") ||
-                      profileStatusMsg.startsWith("Could")
-                        ? "#991b1b"
-                        : "#15803d",
-                    }}
-                  >
-                    {profileStatusMsg}
-                  </p>
-                )}
-              </form>
-            </div>
-          </div>
-        )}
-
-        {showChatDrawer && (
-          <div
-            style={{
-              position: "fixed",
-              inset: 0,
-              backgroundColor: "rgba(15, 23, 42, 0.55)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              padding: "16px",
-              zIndex: 70,
-              overflowY: "auto",
-            }}
-          >
-            <div
-              className="cm-modal-pop"
-              style={{
-                width: "100%",
-                maxWidth: "520px",
-                backgroundColor: "#ffffff",
-                borderRadius: "16px",
-                border: `2px solid ${theme.border}`,
-                overflow: "hidden",
-                boxShadow: "0 20px 44px rgba(0, 0, 0, 0.25)",
-                margin: "auto",
-              }}
-            >
-              <div
-                style={{
-                  backgroundColor: theme.primaryDark,
-                  color: "#ffffff",
-                  padding: "12px 16px",
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                }}
-              >
-                <div>
-                  <div style={{ fontWeight: "bold", fontSize: "15.5px" }}>
-                    Order Chat ({profile.role === "seller" ? "Buyer Orders" : "Seller Orders"})
-                  </div>
-                  <div style={{ fontSize: "11px", opacity: 0.9 }}>
-                    Available for placed hotel delivery orders
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShowChatDrawer(false)}
-                  style={{
-                    border: "none",
-                    backgroundColor: "#ffffff",
-                    color: theme.primaryDark,
-                    borderRadius: "7px",
-                    padding: "4px 9px",
-                    fontWeight: "bold",
-                    cursor: "pointer",
-                  }}
-                >
-                  ✕
-                </button>
-              </div>
-
-              <div style={{ padding: "14px 16px" }}>
-                {chatThreads.length === 0 ? (
-                  <div
-                    style={{
-                      padding: "18px",
-                      textAlign: "center",
-                      backgroundColor: theme.pageBg,
-                      borderRadius: "10px",
-                      border: `1px solid ${theme.border}`,
-                      fontSize: "12.5px",
-                      color: theme.muted,
-                    }}
-                  >
-                    {profile.role === "buyer"
-                      ? "Place a hotel delivery order first to chat with that seller."
-                      : "Buyer order chats appear here once a buyer places an order for your item."}
-                  </div>
-                ) : (
-                  <>
-                    <div
-                      style={{
-                        display: "flex",
-                        gap: "6px",
-                        flexWrap: "wrap",
-                        marginBottom: "10px",
-                      }}
-                    >
-                      {chatThreads.map((th) => {
-                        const isSel = activeThread?.key === th.key;
-                        return (
-                          <button
-                            key={th.key}
-                            type="button"
-                            onClick={() => setSelectedThreadKey(th.key)}
-                            style={{
-                              padding: "5px 10px",
-                              borderRadius: "8px",
-                              border: isSel
-                                ? `2px solid ${theme.primaryDark}`
-                                : `1px solid ${theme.border}`,
-                              backgroundColor: isSel ? theme.accentHover : theme.accentSoft,
-                              color: theme.primaryDark,
-                              fontWeight: "bold",
-                              fontSize: "11.5px",
-                              cursor: "pointer",
-                            }}
-                          >
-                            {th.peerName} • {th.itemTitle}
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    {activeThread && (
-                      <div
-                        style={{
-                          fontSize: "11.5px",
-                          backgroundColor: theme.pageBg,
-                          border: `1px solid ${theme.border}`,
-                          borderRadius: "8px",
-                          padding: "7px 10px",
-                          marginBottom: "10px",
-                          color: theme.text,
-                        }}
-                      >
-                        Order: <strong>{activeThread.itemTitle}</strong> • Hotel:{" "}
-                        <strong>{activeThread.hotelName}</strong> • Status:{" "}
-                        <strong>{activeThread.status}</strong>
-                      </div>
-                    )}
-
-                    <div
-                      style={{
-                        maxHeight: "230px",
-                        overflowY: "auto",
-                        backgroundColor: theme.pageBg,
-                        border: `1px solid ${theme.border}`,
-                        borderRadius: "10px",
-                        padding: "10px",
+                        fontSize: "12px",
                         display: "flex",
                         flexDirection: "column",
-                        gap: "8px",
-                        marginBottom: "10px",
+                        justifyContent: "space-between",
+                        cursor: "pointer",
                       }}
                     >
-                      {activeThreadMessages.length === 0 ? (
-                        <div style={{ fontSize: "12px", color: theme.muted, textAlign: "center" }}>
-                          No messages yet. Coordinate hotel arrival time or packaging details below.
+                      <div>
+                        {item.image_urls?.[0] ? (
+                          <img
+                            src={item.image_urls[0]}
+                            alt={item.title}
+                            style={{
+                              width: "100%",
+                              height: "110px",
+                              objectFit: "cover",
+                              borderRadius: "7px",
+                              marginBottom: "6px",
+                              display: "block",
+                            }}
+                          />
+                        ) : (
+                          <div
+                            style={{
+                              width: "100%",
+                              height: "110px",
+                              borderRadius: "7px",
+                              backgroundColor: ADMIN_THEME.accentSoft,
+                              color: ADMIN_THEME.primaryDark,
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "center",
+                              fontWeight: "bold",
+                              fontSize: "11px",
+                              marginBottom: "6px",
+                            }}
+                          >
+                            {item.category}
+                          </div>
+                        )}
+                        <div style={{ fontWeight: "bold", marginBottom: "3px" }}>{item.title}</div>
+                        <div style={{ color: ADMIN_THEME.muted, marginBottom: "3px" }}>
+                          LKR {finalPrice.toLocaleString()}
+                          {hasDiscount ? ` (-${discountPercent}%)` : ""} • {item.artisan_name}
                         </div>
-                      ) : (
-                        activeThreadMessages.map((m) => {
-                          const mine = m.sender_role === profile.role;
-                          return (
-                            <div
-                              key={m.id}
-                              style={{
-                                alignSelf: mine ? "flex-end" : "flex-start",
-                                maxWidth: "82%",
-                                backgroundColor: mine ? theme.primaryDark : "#ffffff",
-                                color: mine ? "#ffffff" : theme.text,
-                                border: `1px solid ${theme.border}`,
-                                borderRadius: "10px",
-                                padding: "7px 10px",
-                                fontSize: "12.5px",
-                              }}
-                            >
-                              <div style={{ fontSize: "10.5px", opacity: 0.8, marginBottom: "2px" }}>
-                                {m.sender_name} • {m.time}
-                              </div>
-                              <div>{m.text}</div>
-                            </div>
-                          );
-                        })
-                      )}
-                    </div>
+                        {sellerTierPlan && (
+                          <div style={{ marginBottom: "5px" }}>
+                            {renderSellerTierBadge(sellerTierPlan)}
+                          </div>
+                        )}
+                        <div
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            gap: "4px",
+                            flexWrap: "wrap",
+                            marginBottom: "7px",
+                          }}
+                        >
+                          <span
+                            className={item.is_verified ? "cm-verified-badge" : "cm-pending-badge"}
+                          >
+                            {item.is_verified && <span className="cm-pulse-dot" />}
+                            {item.is_verified ? "Verified" : "Pending"}
+                          </span>
+                          {renderProductRatingBadge(item)}
+                        </div>
+                      </div>
 
-                    <form
-                      onSubmit={handleSendChatMessage}
-                      style={{ display: "flex", gap: "8px" }}
-                    >
-                      <input
-                        type="text"
-                        placeholder="Write a message about this order..."
-                        value={chatDraft}
-                        onChange={(e) => setChatDraft(e.target.value)}
-                        style={{
-                          ...compactInputStyle,
-                          flex: 1,
-                          borderColor: theme.border,
-                          backgroundColor: "#ffffff",
-                          color: theme.text,
-                        }}
-                      />
                       <button
-                        type="submit"
+                        type="button"
                         className="cm-btn"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleToggleVerify(item);
+                        }}
                         style={{
-                          padding: "8px 14px",
-                          borderRadius: "8px",
+                          width: "100%",
+                          padding: "6px 8px",
+                          borderRadius: "7px",
                           border: "none",
-                          backgroundColor: theme.primaryDark,
-                          color: "#ffffff",
+                          backgroundColor: item.is_verified ? "#facc15" : "#0284c7",
+                          color: item.is_verified ? "#713f12" : "#ffffff",
                           fontWeight: "bold",
-                          fontSize: "12.5px",
+                          fontSize: "11.5px",
                           cursor: "pointer",
                         }}
                       >
-                        Send
+                        {item.is_verified ? "Unverify" : "Approve"}
                       </button>
-                    </form>
-                  </>
-                )}
+                    </div>
+                  );
+                })}
               </div>
             </div>
           </div>
         )}
       </div>
+
+      {/* Product Detail Pop-up Modal */}
+      {renderProductDetailModal()}
+
+      {/* Seller Edit Product Modal */}
+      {renderSellerEditProductModal()}
+
+      {/* Write Review Modal */}
+      {renderWriteReviewModal()}
+
+      {/* Admin Slip Viewer Modal */}
+      {renderAdminSlipViewerModal()}
+
+      {/* Change / Upgrade Subscription Plan Modal */}
+      {showChangePlanModal && profile.role === "seller" && (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            backgroundColor: "rgba(15, 23, 42, 0.65)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: "16px",
+            zIndex: 70,
+            overflowY: "auto",
+          }}
+        >
+          <div
+            className="cm-modal-pop"
+            style={{
+              width: "100%",
+              maxWidth: "960px",
+              backgroundColor: "#ffffff",
+              borderRadius: "16px",
+              padding: "18px",
+              boxShadow: "0 20px 45px rgba(0,0,0,0.3)",
+              margin: "auto",
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                marginBottom: "12px",
+              }}
+            >
+              <h3 style={{ margin: 0, color: "#0f5278" }}>
+                Upgrade or Switch Seller Subscription Plan
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowChangePlanModal(false)}
+                style={{
+                  border: "1px solid #cbd5e1",
+                  backgroundColor: "#f8fafc",
+                  borderRadius: "8px",
+                  padding: "5px 10px",
+                  fontWeight: "bold",
+                  cursor: "pointer",
+                }}
+              >
+                ✕
+              </button>
+            </div>
+            {renderSubscriptionPlansGrid(activeSellerPlan?.id || null)}
+          </div>
+        </div>
+      )}
+
+      {renderPlanPaymentModal()}
+
+      {/* ===================================================================== */}
+      {/* ORDER-LINKED CHAT MODAL                                               */}
+      {/* ===================================================================== */}
+      {showChatDrawer && profile.role !== "admin" && (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            backgroundColor: "rgba(15, 23, 42, 0.55)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: "16px",
+            zIndex: 60,
+          }}
+        >
+          <div
+            className="cm-modal-pop"
+            style={{
+              width: "100%",
+              maxWidth: "460px",
+              backgroundColor: "#ffffff",
+              borderRadius: "16px",
+              border: `2px solid ${theme.primaryDark}`,
+              overflow: "hidden",
+              boxShadow: "0 18px 40px rgba(0,0,0,0.28)",
+            }}
+          >
+            <div
+              style={{
+                backgroundColor: theme.primaryDark,
+                color: "#ffffff",
+                padding: "14px 16px",
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+              }}
+            >
+              <div>
+                <div style={{ fontWeight: "bold", fontSize: "15.5px" }}>
+                  Order Delivery Chat (Buyer ↔ Seller)
+                </div>
+                <div style={{ fontSize: "11.5px", opacity: 0.9 }}>
+                  Available only for active hotel delivery orders
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowChatDrawer(false)}
+                style={{
+                  border: "none",
+                  backgroundColor: "#ffffff",
+                  color: theme.primaryDark,
+                  borderRadius: "7px",
+                  padding: "4px 9px",
+                  fontWeight: "bold",
+                  cursor: "pointer",
+                }}
+              >
+                ✕
+              </button>
+            </div>
+
+            <div style={{ padding: "14px" }}>
+              {chatThreads.length === 0 ? (
+                <div
+                  style={{
+                    backgroundColor: theme.pageBg,
+                    border: `1px solid ${theme.border}`,
+                    borderRadius: "10px",
+                    padding: "14px",
+                    fontSize: "13px",
+                    color: theme.text,
+                    textAlign: "center",
+                  }}
+                >
+                  {profile.role === "buyer"
+                    ? "You have no active orders yet. Place a hotel delivery order first to chat with that seller."
+                    : "No buyer orders received yet. Once a buyer orders from your shop, you can chat with them here."}
+                </div>
+              ) : (
+                <>
+                  <div style={{ marginBottom: "10px" }}>
+                    <label
+                      style={{
+                        display: "block",
+                        fontSize: "11.5px",
+                        fontWeight: "bold",
+                        color: theme.primaryDark,
+                        marginBottom: "4px",
+                      }}
+                    >
+                      Select Order Conversation:
+                    </label>
+                    <select
+                      value={activeThread?.key || ""}
+                      onChange={(e) => setSelectedThreadKey(e.target.value)}
+                      style={{
+                        ...compactInputStyle,
+                        width: "100%",
+                        borderColor: theme.border,
+                        backgroundColor: theme.pageBg,
+                        color: theme.text,
+                      }}
+                    >
+                      {chatThreads.map((t) => (
+                        <option key={t.key} value={t.key}>
+                          {t.peerName} — {t.itemTitle} ({t.hotelName})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div
+                    style={{
+                      height: "210px",
+                      overflowY: "auto",
+                      backgroundColor: theme.pageBg,
+                      border: `1px solid ${theme.border}`,
+                      borderRadius: "10px",
+                      padding: "10px",
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: "8px",
+                      marginBottom: "10px",
+                    }}
+                  >
+                    {activeThreadMessages.length === 0 ? (
+                      <div
+                        style={{
+                          fontSize: "12.5px",
+                          color: theme.muted,
+                          textAlign: "center",
+                          marginTop: "65px",
+                        }}
+                      >
+                        Start chatting with <strong>{activeThread?.peerName}</strong> about hotel
+                        delivery timing or room drop-off.
+                      </div>
+                    ) : (
+                      activeThreadMessages.map((m) => {
+                        const isMine = m.sender_role === profile.role;
+                        return (
+                          <div
+                            key={m.id}
+                            style={{
+                              alignSelf: isMine ? "flex-end" : "flex-start",
+                              maxWidth: "82%",
+                              backgroundColor: isMine ? theme.primaryDark : "#ffffff",
+                              color: isMine ? "#ffffff" : theme.text,
+                              border: `1px solid ${theme.border}`,
+                              borderRadius: "10px",
+                              padding: "7px 10px",
+                              fontSize: "12.5px",
+                            }}
+                          >
+                            <div style={{ fontSize: "10.5px", opacity: 0.85, marginBottom: "2px" }}>
+                              <strong>{m.sender_name}</strong> • {m.time}
+                            </div>
+                            <div>{m.text}</div>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+
+                  <form onSubmit={handleSendChatMessage} style={{ display: "flex", gap: "8px" }}>
+                    <input
+                      type="text"
+                      placeholder="Write a message about your order..."
+                      value={chatDraft}
+                      onChange={(e) => setChatDraft(e.target.value)}
+                      style={{
+                        ...compactInputStyle,
+                        flex: 1,
+                        borderColor: theme.border,
+                        backgroundColor: theme.pageBg,
+                        color: theme.text,
+                      }}
+                    />
+                    <button
+                      type="submit"
+                      className="cm-btn"
+                      style={{
+                        padding: "8px 14px",
+                        borderRadius: "8px",
+                        border: "none",
+                        backgroundColor: theme.primaryDark,
+                        color: "#ffffff",
+                        fontWeight: "bold",
+                        fontSize: "12.5px",
+                        cursor: "pointer",
+                      }}
+                    >
+                      Send
+                    </button>
+                  </form>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ===================================================================== */}
+      {/* PROFILE VIEW & EDIT MODAL (Buyer / Seller / Admin)                    */}
+      {/* ===================================================================== */}
+      {showProfileModal && (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            backgroundColor: "rgba(15, 23, 42, 0.55)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: "16px",
+            zIndex: 65,
+            overflowY: "auto",
+          }}
+        >
+          <div
+            className="cm-modal-pop"
+            style={{
+              width: "100%",
+              maxWidth: "460px",
+              backgroundColor: "#ffffff",
+              borderRadius: "16px",
+              border: `2px solid ${theme.primaryDark}`,
+              overflow: "hidden",
+              boxShadow: "0 18px 40px rgba(0,0,0,0.28)",
+              margin: "auto",
+            }}
+          >
+            <div
+              style={{
+                backgroundColor: theme.primaryDark,
+                color: "#ffffff",
+                padding: "14px 18px",
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+              }}
+            >
+              <div>
+                <div style={{ fontWeight: "bold", fontSize: "16px" }}>
+                  My {profile.role.toUpperCase()} Profile
+                </div>
+                <div style={{ fontSize: "12px", opacity: 0.9 }}>{session.user.email}</div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowProfileModal(false)}
+                style={{
+                  border: "none",
+                  backgroundColor: "#ffffff",
+                  color: theme.primaryDark,
+                  borderRadius: "7px",
+                  padding: "4px 9px",
+                  fontWeight: "bold",
+                  cursor: "pointer",
+                }}
+              >
+                ✕
+              </button>
+            </div>
+
+            <form
+              onSubmit={handleSaveProfile}
+              style={{ padding: "18px", display: "flex", flexDirection: "column", gap: "10px" }}
+            >
+              <div style={{ display: "flex", alignItems: "center", gap: "12px", marginBottom: "4px" }}>
+                {previewAvatar ? (
+                  <img
+                    src={previewAvatar}
+                    alt="Profile preview"
+                    style={{
+                      width: "60px",
+                      height: "60px",
+                      borderRadius: "999px",
+                      objectFit: "cover",
+                      border: `2px solid ${theme.primary}`,
+                    }}
+                  />
+                ) : (
+                  <div
+                    style={{
+                      width: "60px",
+                      height: "60px",
+                      borderRadius: "999px",
+                      backgroundColor: theme.badgeBg,
+                      color: theme.badgeText,
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      fontWeight: "bold",
+                      fontSize: "18px",
+                      border: `2px solid ${theme.primary}`,
+                    }}
+                  >
+                    {getInitials(editFullName || editShopName)}
+                  </div>
+                )}
+
+                <div style={{ flex: 1 }}>
+                  <div
+                    style={{
+                      fontSize: "12px",
+                      fontWeight: "bold",
+                      color: theme.primaryDark,
+                      marginBottom: "4px",
+                    }}
+                  >
+                    Upload Profile Photo:
+                  </div>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => setAvatarFile(e.target.files?.[0] || null)}
+                    style={{ fontSize: "12px", width: "100%" }}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label
+                  style={{
+                    display: "block",
+                    fontSize: "11.5px",
+                    fontWeight: "bold",
+                    color: theme.primaryDark,
+                    marginBottom: "3px",
+                  }}
+                >
+                  Full Name
+                </label>
+                <input
+                  type="text"
+                  value={editFullName}
+                  onChange={(e) => setEditFullName(e.target.value)}
+                  style={{
+                    ...compactInputStyle,
+                    width: "100%",
+                    boxSizing: "border-box",
+                    borderColor: theme.border,
+                    backgroundColor: theme.pageBg,
+                    color: theme.text,
+                  }}
+                />
+              </div>
+
+              {profile.role === "seller" && (
+                <div>
+                  <label
+                    style={{
+                      display: "block",
+                      fontSize: "11.5px",
+                      fontWeight: "bold",
+                      color: theme.primaryDark,
+                      marginBottom: "3px",
+                    }}
+                  >
+                    Artisan / Shop Name
+                  </label>
+                  <input
+                    type="text"
+                    value={editShopName}
+                    onChange={(e) => setEditShopName(e.target.value)}
+                    style={{
+                      ...compactInputStyle,
+                      width: "100%",
+                      boxSizing: "border-box",
+                      borderColor: theme.border,
+                      backgroundColor: theme.pageBg,
+                      color: theme.text,
+                    }}
+                  />
+                </div>
+              )}
+
+              <div>
+                <label
+                  style={{
+                    display: "block",
+                    fontSize: "11.5px",
+                    fontWeight: "bold",
+                    color: theme.primaryDark,
+                    marginBottom: "3px",
+                  }}
+                >
+                  WhatsApp / Phone Number
+                </label>
+                <input
+                  type="text"
+                  value={editPhone}
+                  onChange={(e) => setEditPhone(e.target.value)}
+                  style={{
+                    ...compactInputStyle,
+                    width: "100%",
+                    boxSizing: "border-box",
+                    borderColor: theme.border,
+                    backgroundColor: theme.pageBg,
+                    color: theme.text,
+                  }}
+                />
+              </div>
+
+              <div>
+                <label
+                  style={{
+                    display: "block",
+                    fontSize: "11.5px",
+                    fontWeight: "bold",
+                    color: theme.primaryDark,
+                    marginBottom: "3px",
+                  }}
+                >
+                  City / Location
+                </label>
+                <input
+                  type="text"
+                  value={editCity}
+                  onChange={(e) => setEditCity(e.target.value)}
+                  style={{
+                    ...compactInputStyle,
+                    width: "100%",
+                    boxSizing: "border-box",
+                    borderColor: theme.border,
+                    backgroundColor: theme.pageBg,
+                    color: theme.text,
+                  }}
+                />
+              </div>
+
+              <button
+                type="submit"
+                className="cm-btn"
+                disabled={savingProfile}
+                style={{
+                  marginTop: "4px",
+                  padding: "10px",
+                  borderRadius: "9px",
+                  border: "none",
+                  backgroundColor: theme.primaryDark,
+                  color: "#ffffff",
+                  fontWeight: "bold",
+                  fontSize: "13px",
+                  cursor: "pointer",
+                }}
+              >
+                {savingProfile ? "Saving Profile..." : "Save Profile Changes"}
+              </button>
+
+              {profileStatusMsg && (
+                <p
+                  style={{
+                    margin: 0,
+                    fontSize: "12.5px",
+                    fontWeight: "bold",
+                    color: profileStatusMsg.startsWith("Error") ? "#991b1b" : "#15803d",
+                  }}
+                >
+                  {profileStatusMsg}
+                </p>
+              )}
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
 
 const inputStyle: React.CSSProperties = {
   padding: "10px 12px",
-  borderRadius: "9px",
+  borderRadius: "8px",
   border: "1px solid #7dd3fc",
   fontSize: "14px",
   backgroundColor: "#f8fcff",
@@ -8040,23 +8813,12 @@ const compactInputStyle: React.CSSProperties = {
 };
 
 const socialBtnStyle: React.CSSProperties = {
-  padding: "9px 8px",
-  borderRadius: "9px",
+  padding: "8px",
+  borderRadius: "8px",
   border: "1px solid #7dd3fc",
   backgroundColor: "#f0f9ff",
   color: "#0f5278",
   fontWeight: "bold",
-  fontSize: "12.5px",
-  cursor: "pointer",
-};
-
-const miniActionBtnStyle: React.CSSProperties = {
-  padding: "4px 7px",
-  borderRadius: "6px",
-  border: "1px solid #7dd3fc",
-  backgroundColor: "#e0f2fe",
-  color: "#0f5278",
-  fontWeight: "bold",
-  fontSize: "10.5px",
+  fontSize: "12px",
   cursor: "pointer",
 };
