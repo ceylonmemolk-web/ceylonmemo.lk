@@ -132,6 +132,28 @@ const ANIMATION_STYLES = `
     padding: 2px 7px;
     border-radius: 999px;
   }
+  .cm-discount-badge {
+    display: inline-flex;
+    align-items: center;
+    background-color: #fee2e2;
+    border: 1px solid #fca5a5;
+    color: #b91c1c;
+    font-size: 10px;
+    font-weight: bold;
+    padding: 2px 7px;
+    border-radius: 999px;
+  }
+  .cm-offer-badge {
+    display: inline-flex;
+    align-items: center;
+    background-color: #fef08a;
+    border: 1px solid #facc15;
+    color: #713f12;
+    font-size: 10px;
+    font-weight: bold;
+    padding: 2px 7px;
+    border-radius: 999px;
+  }
   .cm-bestseller-badge {
     display: inline-flex;
     align-items: center;
@@ -357,7 +379,7 @@ interface ProductReview {
   order_id: string;
   buyer_id: string;
   buyer_name: string;
-  rating: number; // 1 to 5
+  rating: number;
   comment: string;
   image_urls: string[];
   video_url: string;
@@ -384,6 +406,8 @@ interface Souvenir {
   title: string;
   category: string;
   price: number;
+  discount_percent?: number;
+  offer_label?: string;
   artisan_name: string;
   origin_city: string;
   stock_qty: number;
@@ -420,6 +444,12 @@ interface ChatMessage {
   sender_name: string;
   text: string;
   time: string;
+}
+
+interface SlideMediaItem {
+  type: "image" | "video";
+  url: string;
+  label: string;
 }
 
 const BUYER_THEME: RoleTheme = {
@@ -463,6 +493,7 @@ const ADMIN_THEME: RoleTheme = {
 
 const SUB_REQUESTS_STORAGE_KEY = "ceylonmemo_subscription_requests_v1";
 const REVIEWS_STORAGE_KEY = "ceylonmemo_product_reviews_v1";
+const PROMOS_STORAGE_KEY = "ceylonmemo_product_promos_v1";
 
 function getPlanById(tier?: SubscriptionTierId | null): SubscriptionPlan | null {
   if (!tier) return null;
@@ -540,6 +571,43 @@ function writeLocalReviews(list: ProductReview[]) {
   }
 }
 
+interface PromoMeta {
+  discount_percent: number;
+  offer_label: string;
+}
+
+function readLocalPromos(): Record<string, PromoMeta> {
+  try {
+    const raw = localStorage.getItem(PROMOS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeLocalPromos(map: Record<string, PromoMeta>) {
+  try {
+    localStorage.setItem(PROMOS_STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage error
+  }
+}
+
+function getEffectivePrice(item: Souvenir): {
+  finalPrice: number;
+  hasDiscount: boolean;
+  discountPercent: number;
+} {
+  const pct = Math.max(0, Math.min(90, Number(item.discount_percent) || 0));
+  if (pct <= 0) {
+    return { finalPrice: item.price, hasDiscount: false, discountPercent: 0 };
+  }
+  const discounted = Math.round(item.price * (1 - pct / 100));
+  return { finalPrice: discounted, hasDiscount: true, discountPercent: pct };
+}
+
 function renderStarsString(rating: number): string {
   const rounded = Math.max(0, Math.min(5, Math.round(rating)));
   return "★".repeat(rounded) + "☆".repeat(5 - rounded);
@@ -549,6 +617,7 @@ export default function App() {
   const [souvenirs, setSouvenirs] = useState<Souvenir[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [reviews, setReviews] = useState<ProductReview[]>([]);
+  const [promoMap, setPromoMap] = useState<Record<string, PromoMeta>>(() => readLocalPromos());
   const [subscriptionRequests, setSubscriptionRequests] = useState<SubscriptionRequest[]>([]);
   const [landingCategory, setLandingCategory] = useState<string>("All");
   const [selectedCategory, setSelectedCategory] = useState<string>("All");
@@ -558,7 +627,11 @@ export default function App() {
   const [dataNotice, setDataNotice] = useState<string>("");
   const containerRef = useRef<HTMLDivElement | null>(null);
 
-  // Buyer Review Submission & Reviews Viewer States
+  // Daraz-style Product Detail Pop-up Modal (Landing + Buyer + Seller/Admin)
+  const [detailModalItem, setDetailModalItem] = useState<Souvenir | null>(null);
+  const [slideIndex, setSlideIndex] = useState<number>(0);
+
+  // Buyer Review Submission States
   const [reviewingOrder, setReviewingOrder] = useState<Order | null>(null);
   const [reviewRating, setReviewRating] = useState<number>(5);
   const [reviewComment, setReviewComment] = useState<string>("");
@@ -566,7 +639,6 @@ export default function App() {
   const [reviewVideoFile, setReviewVideoFile] = useState<File | null>(null);
   const [submittingReview, setSubmittingReview] = useState<boolean>(false);
   const [reviewStatusMsg, setReviewStatusMsg] = useState<string>("");
-  const [viewingReviewsItem, setViewingReviewsItem] = useState<Souvenir | null>(null);
 
   // Seller Subscription & Payment States
   const [billingCycle, setBillingCycle] = useState<"monthly" | "annual">("monthly");
@@ -626,7 +698,7 @@ export default function App() {
   const [authSuccess, setAuthSuccess] = useState("");
   const [authBusy, setAuthBusy] = useState(false);
 
-  // Seller Product Form States
+  // Seller Create Product Form States (including Cover Image + Discounts & Offers)
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState(CATEGORIES[0]);
   const [giftBoxIncludedCats, setGiftBoxIncludedCats] = useState<string[]>([
@@ -635,15 +707,36 @@ export default function App() {
   ]);
   const [giftBoxContentsList, setGiftBoxContentsList] = useState("");
   const [price, setPrice] = useState("");
+  const [discountPercent, setDiscountPercent] = useState("0");
+  const [offerLabel, setOfferLabel] = useState("");
   const [stockQty, setStockQty] = useState("5");
   const [artisanName, setArtisanName] = useState("");
   const [originCity, setOriginCity] = useState("");
   const [description, setDescription] = useState("");
   const [imageFiles, setImageFiles] = useState<FileList | null>(null);
+  const [coverPhotoIndex, setCoverPhotoIndex] = useState<number>(0);
   const [videoFile, setVideoFile] = useState<File | null>(null);
   const [hotelDelivery, setHotelDelivery] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [statusMsg, setStatusMsg] = useState("");
+
+  // Seller Edit Existing Product Modal States (Requires Admin Approval)
+  const [editingProduct, setEditingProduct] = useState<Souvenir | null>(null);
+  const [editProdTitle, setEditProdTitle] = useState("");
+  const [editProdCategory, setEditProdCategory] = useState(CATEGORIES[0]);
+  const [editProdPrice, setEditProdPrice] = useState("");
+  const [editProdDiscount, setEditProdDiscount] = useState("0");
+  const [editProdOffer, setEditProdOffer] = useState("");
+  const [editProdStock, setEditProdStock] = useState("1");
+  const [editProdCity, setEditProdCity] = useState("");
+  const [editProdDesc, setEditProdDesc] = useState("");
+  const [editExistingImages, setEditExistingImages] = useState<string[]>([]);
+  const [editCoverIdx, setEditCoverIdx] = useState<number>(0);
+  const [editNewImageFiles, setEditNewImageFiles] = useState<FileList | null>(null);
+  const [editNewVideoFile, setEditNewVideoFile] = useState<File | null>(null);
+  const [editHotelDelivery, setEditHotelDelivery] = useState(true);
+  const [savingEditProduct, setSavingEditProduct] = useState(false);
+  const [editProdMsg, setEditProdMsg] = useState("");
 
   // Hotel Delivery Order States
   const [orderingItem, setOrderingItem] = useState<Souvenir | null>(null);
@@ -655,6 +748,21 @@ export default function App() {
   const [deliveryNotes, setDeliveryNotes] = useState("");
   const [orderStatusMsg, setOrderStatusMsg] = useState("");
   const [submittingOrder, setSubmittingOrder] = useState(false);
+
+  // Merge DB/Local promo metadata onto souvenirs
+  const enrichedSouvenirs = useMemo(() => {
+    return souvenirs.map((s) => {
+      const localPromo = promoMap[s.id];
+      return {
+        ...s,
+        discount_percent:
+          typeof s.discount_percent === "number" && s.discount_percent > 0
+            ? s.discount_percent
+            : localPromo?.discount_percent || 0,
+        offer_label: s.offer_label || localPromo?.offer_label || "",
+      };
+    });
+  }, [souvenirs, promoMap]);
 
   // Rating statistics map per souvenir_id
   const ratingStatsMap = useMemo(() => {
@@ -681,9 +789,116 @@ export default function App() {
     return result;
   }, [reviews]);
 
+  function openProductDetailModal(item: Souvenir) {
+    setDetailModalItem(item);
+    setSlideIndex(0);
+  }
+
+  function openEditProductModal(item: Souvenir) {
+    setEditingProduct(item);
+    setEditProdTitle(item.title);
+    setEditProdCategory(item.category);
+    setEditProdPrice(String(item.price));
+    setEditProdDiscount(String(item.discount_percent || 0));
+    setEditProdOffer(item.offer_label || "");
+    setEditProdStock(String(item.stock_qty || 1));
+    setEditProdCity(item.origin_city || "");
+    setEditProdDesc(item.description || "");
+    setEditExistingImages(item.image_urls || []);
+    setEditCoverIdx(0);
+    setEditNewImageFiles(null);
+    setEditNewVideoFile(null);
+    setEditHotelDelivery(item.hotel_delivery);
+    setEditProdMsg("");
+  }
+
+  async function handleSaveEditedProduct(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editingProduct) return;
+
+    const numericPrice = parseFloat(editProdPrice);
+    const numericStock = Math.max(0, parseInt(editProdStock, 10) || 0);
+    const numericDiscount = Math.max(0, Math.min(90, parseFloat(editProdDiscount) || 0));
+
+    if (!editProdTitle.trim() || isNaN(numericPrice)) {
+      setEditProdMsg("Please enter a valid product title and price.");
+      return;
+    }
+
+    setSavingEditProduct(true);
+    setEditProdMsg("Saving changes and sending for Admin approval...");
+
+    try {
+      let finalImages = [...editExistingImages];
+      if (editNewImageFiles && editNewImageFiles.length > 0) {
+        const uploadedNew: string[] = [];
+        for (let i = 0; i < Math.min(editNewImageFiles.length, 4); i++) {
+          const url = await uploadMediaFile(editNewImageFiles[i], `edit_img${i + 1}`);
+          uploadedNew.push(url);
+        }
+        finalImages = [...uploadedNew, ...finalImages].slice(0, 4);
+      }
+
+      if (finalImages.length > 1 && editCoverIdx > 0 && editCoverIdx < finalImages.length) {
+        const chosen = finalImages[editCoverIdx];
+        finalImages = [chosen, ...finalImages.filter((_, idx) => idx !== editCoverIdx)];
+      }
+
+      let finalVideoUrl = editingProduct.video_url || "";
+      if (editNewVideoFile) {
+        finalVideoUrl = await uploadMediaFile(editNewVideoFile, "edit_vid");
+      }
+
+      const nextPromos: Record<string, PromoMeta> = {
+        ...promoMap,
+        [editingProduct.id]: {
+          discount_percent: numericDiscount,
+          offer_label: editProdOffer.trim(),
+        },
+      };
+      writeLocalPromos(nextPromos);
+      setPromoMap(nextPromos);
+
+      // Reset is_verified to false so Admin must approve the edited product
+      const baseUpdate = {
+        title: editProdTitle.trim(),
+        category: editProdCategory,
+        price: numericPrice,
+        stock_qty: numericStock,
+        origin_city: editProdCity.trim(),
+        description: editProdDesc.trim(),
+        image_urls: finalImages,
+        video_url: finalVideoUrl,
+        hotel_delivery: editHotelDelivery,
+        is_verified: false,
+      };
+
+      const { error } = await supabase
+        .from("souvenirs")
+        .update(baseUpdate)
+        .eq("id", editingProduct.id);
+
+      if (error) {
+        setEditProdMsg("Database error: " + error.message);
+        return;
+      }
+
+      setEditProdMsg("Changes saved! Sent to Admin for approval before going live.");
+      await loadSouvenirs();
+      setTimeout(() => {
+        setEditingProduct(null);
+      }, 900);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to update product";
+      setEditProdMsg("Error: " + msg);
+    } finally {
+      setSavingEditProduct(false);
+    }
+  }
+
   function getSouvenirIdForOrder(ord: Order): string | null {
     if (ord.souvenir_id) return ord.souvenir_id;
-    const matched = souvenirs.find(
+    const matched = enrichedSouvenirs.find(
       (s) => s.title.toLowerCase() === ord.item_title.toLowerCase()
     );
     return matched ? matched.id : null;
@@ -796,7 +1011,7 @@ export default function App() {
         setReviews(updatedLocal);
       }
 
-      setReviewStatusMsg("Thank you! Your rating and review are now live on the product card.");
+      setReviewStatusMsg("Thank you! Your rating and review are now visible in the product pop-up.");
       setTimeout(() => {
         setReviewingOrder(null);
       }, 900);
@@ -833,147 +1048,6 @@ export default function App() {
     setShowProfileModal(true);
   }
 
-  function openProfileWindow() {
-    if (!session?.user || !profile) return;
-
-    const escapeHtml = (val: string) =>
-      val
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
-
-    const theme = getRoleTheme(
-      profile.role,
-      profile.subscription_tier,
-      profile.subscription_status
-    );
-    const activePlan =
-      profile.subscription_status === "active" ? getPlanById(profile.subscription_tier) : null;
-    const safeName = escapeHtml(profile.full_name || "—");
-    const safeShop = escapeHtml(profile.shop_name || "—");
-    const safeEmail = escapeHtml(session.user.email || "—");
-    const safePhone = escapeHtml(profile.phone || "—");
-    const safeCity = escapeHtml(profile.city || "—");
-    const safeAvatar = escapeHtml(profile.avatar_url || "");
-
-    const popup = window.open(
-      "",
-      "CeylonMemoProfileWindow",
-      "width=480,height=490,menubar=no,toolbar=no,location=no,status=no,resizable=yes,scrollbars=yes"
-    );
-
-    if (!popup) {
-      openProfileModal();
-      return;
-    }
-
-    popup.document.open();
-    popup.document.write(`
-      <!doctype html>
-      <html lang="en">
-        <head>
-          <meta charset="utf-8" />
-          <title>CeylonMemo — ${profile.role.toUpperCase()} Profile</title>
-          <style>
-            body {
-              margin: 0;
-              font-family: sans-serif;
-              background: ${theme.pageBg};
-              color: ${theme.text};
-              padding: 20px;
-            }
-            .card {
-              background: #ffffff;
-              border: 2px solid ${theme.border};
-              border-radius: 14px;
-              overflow: hidden;
-              box-shadow: 0 10px 24px rgba(0, 0, 0, 0.1);
-            }
-            .header {
-              background: ${theme.primaryDark};
-              color: #ffffff;
-              padding: 14px 18px;
-              display: flex;
-              align-items: center;
-              gap: 12px;
-            }
-            .avatar {
-              width: 52px;
-              height: 52px;
-              border-radius: 999px;
-              object-fit: cover;
-              background: ${theme.accentSoft};
-              color: ${theme.primaryDark};
-              display: flex;
-              align-items: center;
-              justify-content: center;
-              font-weight: bold;
-              border: 2px solid #ffffff;
-            }
-            .body {
-              padding: 16px 18px;
-              font-size: 13.5px;
-              line-height: 1.75;
-            }
-            .row {
-              padding: 5px 0;
-              border-bottom: 1px solid ${theme.accentSoft};
-            }
-            .row:last-of-type {
-              border-bottom: none;
-            }
-            .btn {
-              margin-top: 12px;
-              width: 100%;
-              padding: 10px;
-              border: none;
-              border-radius: 8px;
-              background: ${theme.primaryDark};
-              color: #ffffff;
-              font-weight: bold;
-              cursor: pointer;
-            }
-          </style>
-        </head>
-        <body>
-          <div class="card">
-            <div class="header">
-              ${
-                safeAvatar
-                  ? `<img class="avatar" src="${safeAvatar}" alt="Avatar" />`
-                  : `<div class="avatar">${escapeHtml(getInitials(profile.full_name || profile.shop_name))}</div>`
-              }
-              <div>
-                <div style="font-size: 16px; font-weight: bold;">CeylonMemo Profile</div>
-                <div style="font-size: 12px; opacity: 0.9;">
-                  Role: ${profile.role.toUpperCase()} ${activePlan ? `• ${activePlan.name}` : ""}
-                </div>
-              </div>
-            </div>
-            <div class="body">
-              <div class="row"><strong>Full Name:</strong> ${safeName}</div>
-              ${profile.role === "seller" ? `<div class="row"><strong>Shop / Artisan:</strong> ${safeShop}</div>` : ""}
-              ${
-                profile.role === "seller" && activePlan
-                  ? `<div class="row"><strong>Active Plan:</strong> ${activePlan.name} (${
-                      profile.subscription_billing === "annual" ? "Annual" : "Monthly"
-                    })</div>`
-                  : ""
-              }
-              <div class="row"><strong>Email:</strong> ${safeEmail}</div>
-              <div class="row"><strong>Phone / WhatsApp:</strong> ${safePhone}</div>
-              <div class="row"><strong>City / Location:</strong> ${safeCity}</div>
-              <button class="btn" onclick="window.close()">Close Window</button>
-            </div>
-          </div>
-        </body>
-      </html>
-    `);
-    popup.document.close();
-    popup.focus();
-  }
-
   function openAuth(tab: "login" | "register", roleChoice: "buyer" | "seller" = "buyer") {
     setIsAdminLogin(false);
     setAuthTab(tab);
@@ -1001,7 +1075,7 @@ export default function App() {
         return;
       }
     } catch {
-      // Fallback to localStorage if table not created yet
+      // Fallback to localStorage
     }
     setReviews(readLocalReviews());
   }
@@ -1020,7 +1094,7 @@ export default function App() {
         return;
       }
     } catch {
-      // Fallback to localStorage if table not created yet
+      // Fallback to localStorage
     }
     setSubscriptionRequests(readLocalRequests());
   }
@@ -1838,7 +1912,8 @@ export default function App() {
     setShowChangePlanModal(false);
     setCheckoutPlan(null);
     setReviewingOrder(null);
-    setViewingReviewsItem(null);
+    setDetailModalItem(null);
+    setEditingProduct(null);
   }
 
   async function handleAddSouvenir(e: React.FormEvent) {
@@ -1869,6 +1944,7 @@ export default function App() {
 
     const numericPrice = parseFloat(price);
     const numericStock = parseInt(stockQty, 10) || 1;
+    const numericDiscount = Math.max(0, Math.min(90, parseFloat(discountPercent) || 0));
     const finalShopName = (artisanName || profile?.shop_name || "").trim();
 
     if (!title.trim() || !finalShopName || isNaN(numericPrice)) {
@@ -1887,8 +1963,16 @@ export default function App() {
     try {
       const uploadedImageUrls: string[] = [];
       if (imageFiles && imageFiles.length > 0) {
-        for (let i = 0; i < Math.min(imageFiles.length, 4); i++) {
-          const url = await uploadMediaFile(imageFiles[i], `img${i + 1}`);
+        const count = Math.min(imageFiles.length, 4);
+        const orderedIndices: number[] = [];
+        const safeCover = coverPhotoIndex >= 0 && coverPhotoIndex < count ? coverPhotoIndex : 0;
+        orderedIndices.push(safeCover);
+        for (let i = 0; i < count; i++) {
+          if (i !== safeCover) orderedIndices.push(i);
+        }
+
+        for (const idx of orderedIndices) {
+          const url = await uploadMediaFile(imageFiles[idx], `img${uploadedImageUrls.length + 1}`);
           uploadedImageUrls.push(url);
         }
       }
@@ -1912,32 +1996,51 @@ export default function App() {
         finalDescription = bundleLines.join(" • ");
       }
 
-      const { error } = await supabase.from("souvenirs").insert([
-        {
-          seller_id: session.user.id,
-          title: title.trim(),
-          category,
-          price: numericPrice,
-          stock_qty: numericStock,
-          artisan_name: finalShopName,
-          origin_city: originCity.trim(),
-          description: finalDescription,
-          image_urls: uploadedImageUrls,
-          video_url: uploadedVideoUrl,
-          hotel_delivery: hotelDelivery,
-          is_verified: false,
-        },
-      ]);
+      const { data: insertedRows, error } = await supabase
+        .from("souvenirs")
+        .insert([
+          {
+            seller_id: session.user.id,
+            title: title.trim(),
+            category,
+            price: numericPrice,
+            stock_qty: numericStock,
+            artisan_name: finalShopName,
+            origin_city: originCity.trim(),
+            description: finalDescription,
+            image_urls: uploadedImageUrls,
+            video_url: uploadedVideoUrl,
+            hotel_delivery: hotelDelivery,
+            is_verified: false,
+          },
+        ])
+        .select();
 
       if (error) {
         setStatusMsg("Database error: " + error.message);
       } else {
+        const createdId = insertedRows?.[0]?.id;
+        if (createdId && (numericDiscount > 0 || offerLabel.trim())) {
+          const nextPromos: Record<string, PromoMeta> = {
+            ...promoMap,
+            [createdId]: {
+              discount_percent: numericDiscount,
+              offer_label: offerLabel.trim(),
+            },
+          };
+          writeLocalPromos(nextPromos);
+          setPromoMap(nextPromos);
+        }
+
         setTitle("");
         setPrice("");
+        setDiscountPercent("0");
+        setOfferLabel("");
         setStockQty("5");
         setDescription("");
         setGiftBoxContentsList("");
         setImageFiles(null);
+        setCoverPhotoIndex(0);
         setVideoFile(null);
         setStatusMsg(`Product listed under ${activePlan.name}! (${activePlan.approvalSla})`);
         loadSouvenirs();
@@ -1962,6 +2065,7 @@ export default function App() {
   }
 
   function openOrderForm(item: Souvenir) {
+    setDetailModalItem(null);
     setOrderingItem(item);
     setOrderQty("1");
     setOrderStatusMsg("");
@@ -1981,7 +2085,8 @@ export default function App() {
     setOrderStatusMsg("");
 
     try {
-      const totalPrice = orderingItem.price * qty;
+      const { finalPrice } = getEffectivePrice(orderingItem);
+      const totalPrice = finalPrice * qty;
       const { error } = await supabase.from("orders").insert([
         {
           souvenir_id: orderingItem.id,
@@ -1989,7 +2094,7 @@ export default function App() {
           seller_id: orderingItem.seller_id,
           item_title: orderingItem.title,
           artisan_name: orderingItem.artisan_name,
-          unit_price: orderingItem.price,
+          unit_price: finalPrice,
           quantity: qty,
           total_price: totalPrice,
           tourist_name: touristName.trim(),
@@ -2041,57 +2146,83 @@ export default function App() {
       <button
         type="button"
         className="cm-rating-pill"
-        onClick={() => setViewingReviewsItem(item)}
-        title="Click to view buyer star ratings, photos & videos"
+        onClick={(e) => {
+          e.stopPropagation();
+          openProductDetailModal(item);
+        }}
+        title="Open product pop-up & customer reviews"
       >
         <span style={{ color: "#eab308" }}>{hasReviews ? "★" : "☆"}</span>
         <span>
-          {hasReviews
-            ? `${stat.avg.toFixed(1)} (${stat.count})`
-            : "New (0)"}
+          {hasReviews ? `${stat.avg.toFixed(1)} (${stat.count})` : "New (0)"}
         </span>
       </button>
     );
   }
 
-  // Modal showing all buyer reviews (stars, text, photos, video) for a clicked product
-  function renderReviewsViewerModal() {
-    if (!viewingReviewsItem) return null;
-    const stat = ratingStatsMap[viewingReviewsItem.id];
+  // Daraz-style Product Detail Pop-up Modal (Photo + Video Slideshow + Description + Discounts + Customer Reviews)
+  function renderProductDetailModal() {
+    if (!detailModalItem) return null;
+
+    const slides: SlideMediaItem[] = [];
+    (detailModalItem.image_urls || []).forEach((url, idx) => {
+      slides.push({
+        type: "image",
+        url,
+        label: idx === 0 ? "Cover Photo" : `Photo ${idx + 1}`,
+      });
+    });
+    if (detailModalItem.video_url) {
+      slides.push({
+        type: "video",
+        url: detailModalItem.video_url,
+        label: "Video",
+      });
+    }
+
+    const safeSlideIdx =
+      slides.length > 0 ? Math.max(0, Math.min(slideIndex, slides.length - 1)) : 0;
+    const activeSlide = slides[safeSlideIdx] || null;
+
+    const { finalPrice, hasDiscount, discountPercent } = getEffectivePrice(detailModalItem);
+    const stat = ratingStatsMap[detailModalItem.id];
     const itemReviews = stat?.items || [];
 
     return (
       <div
+        onClick={() => setDetailModalItem(null)}
         style={{
           position: "fixed",
           inset: 0,
-          backgroundColor: "rgba(15, 23, 42, 0.65)",
+          backgroundColor: "rgba(15, 23, 42, 0.72)",
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          padding: "16px",
-          zIndex: 85,
+          padding: "14px",
+          zIndex: 90,
           overflowY: "auto",
         }}
       >
         <div
           className="cm-modal-pop"
+          onClick={(e) => e.stopPropagation()}
           style={{
             width: "100%",
-            maxWidth: "540px",
+            maxWidth: "740px",
             backgroundColor: "#ffffff",
             borderRadius: "16px",
-            border: "2px solid #fde047",
+            border: "2px solid #0284c7",
             overflow: "hidden",
-            boxShadow: "0 20px 45px rgba(0,0,0,0.3)",
+            boxShadow: "0 24px 54px rgba(0, 0, 0, 0.35)",
             margin: "auto",
           }}
         >
+          {/* Top Bar */}
           <div
             style={{
-              backgroundColor: "#0f5278",
+              background: "linear-gradient(135deg, #0f5278 0%, #0284c7 100%)",
               color: "#ffffff",
-              padding: "14px 18px",
+              padding: "12px 18px",
               display: "flex",
               justifyContent: "space-between",
               alignItems: "center",
@@ -2099,20 +2230,544 @@ export default function App() {
             }}
           >
             <div>
-              <div style={{ fontWeight: "bold", fontSize: "15.5px" }}>
-                Buyer Ratings &amp; Reviews — {viewingReviewsItem.title}
+              <div style={{ fontSize: "11px", color: "#bae6fd", fontWeight: "bold" }}>
+                {detailModalItem.category} •{" "}
+                {detailModalItem.artisan_name}
+                {detailModalItem.origin_city ? ` (${detailModalItem.origin_city})` : ""}
               </div>
-              <div style={{ fontSize: "12px", color: "#fde047", marginTop: "2px" }}>
-                {stat && stat.count > 0
-                  ? `${renderStarsString(stat.avg)}  ${stat.avg.toFixed(1)} out of 5 (${
-                      stat.count
-                    } verified ${stat.count === 1 ? "review" : "reviews"})`
-                  : "No buyer reviews yet"}
+              <div style={{ fontSize: "17px", fontWeight: "bold" }}>{detailModalItem.title}</div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setDetailModalItem(null)}
+              style={{
+                border: "none",
+                backgroundColor: "#ffffff",
+                color: "#0f5278",
+                borderRadius: "8px",
+                padding: "5px 10px",
+                fontWeight: "bold",
+                cursor: "pointer",
+              }}
+            >
+              ✕
+            </button>
+          </div>
+
+          {/* Scrollable Body */}
+          <div style={{ padding: "16px 18px", maxHeight: "82vh", overflowY: "auto" }}>
+            {/* Top Two-Column: Media Slideshow + Details/Buy */}
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fit, minmax(270px, 1fr))",
+                gap: "16px",
+                marginBottom: "18px",
+              }}
+            >
+              {/* Photo & Video Slideshow */}
+              <div>
+                <div
+                  style={{
+                    position: "relative",
+                    backgroundColor: "#0f172a",
+                    borderRadius: "12px",
+                    overflow: "hidden",
+                    height: "240px",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  {activeSlide ? (
+                    activeSlide.type === "image" ? (
+                      <img
+                        src={activeSlide.url}
+                        alt={activeSlide.label}
+                        style={{
+                          width: "100%",
+                          height: "100%",
+                          objectFit: "cover",
+                          display: "block",
+                        }}
+                      />
+                    ) : (
+                      <video
+                        src={activeSlide.url}
+                        controls
+                        autoPlay
+                        style={{
+                          width: "100%",
+                          height: "100%",
+                          objectFit: "contain",
+                          backgroundColor: "#000000",
+                        }}
+                      />
+                    )
+                  ) : (
+                    <div style={{ color: "#e2e8f0", fontSize: "13px", fontWeight: "bold" }}>
+                      {detailModalItem.category}
+                    </div>
+                  )}
+
+                  {slides.length > 1 && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSlideIndex((prev) => (prev - 1 + slides.length) % slides.length)
+                        }
+                        style={{
+                          position: "absolute",
+                          left: "8px",
+                          top: "50%",
+                          transform: "translateY(-50%)",
+                          width: "32px",
+                          height: "32px",
+                          borderRadius: "999px",
+                          border: "none",
+                          backgroundColor: "rgba(255,255,255,0.88)",
+                          color: "#0f5278",
+                          fontWeight: "bold",
+                          cursor: "pointer",
+                        }}
+                      >
+                        ‹
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSlideIndex((prev) => (prev + 1) % slides.length)}
+                        style={{
+                          position: "absolute",
+                          right: "8px",
+                          top: "50%",
+                          transform: "translateY(-50%)",
+                          width: "32px",
+                          height: "32px",
+                          borderRadius: "999px",
+                          border: "none",
+                          backgroundColor: "rgba(255,255,255,0.88)",
+                          color: "#0f5278",
+                          fontWeight: "bold",
+                          cursor: "pointer",
+                        }}
+                      >
+                        ›
+                      </button>
+                    </>
+                  )}
+
+                  <span
+                    style={{
+                      position: "absolute",
+                      bottom: "8px",
+                      right: "8px",
+                      backgroundColor: "rgba(15, 23, 42, 0.78)",
+                      color: "#ffffff",
+                      fontSize: "11px",
+                      fontWeight: "bold",
+                      padding: "2px 8px",
+                      borderRadius: "999px",
+                    }}
+                  >
+                    {slides.length > 0
+                      ? `${safeSlideIdx + 1}/${slides.length} • ${activeSlide?.label}`
+                      : "No Media"}
+                  </span>
+                </div>
+
+                {/* Thumbnails Strip */}
+                {slides.length > 1 && (
+                  <div style={{ display: "flex", gap: "7px", marginTop: "8px", flexWrap: "wrap" }}>
+                    {slides.map((sl, idx) => {
+                      const active = idx === safeSlideIdx;
+                      return (
+                        <button
+                          key={`${sl.url}-${idx}`}
+                          type="button"
+                          onClick={() => setSlideIndex(idx)}
+                          style={{
+                            padding: "3px",
+                            borderRadius: "8px",
+                            border: active ? "2px solid #0284c7" : "1px solid #cbd5e1",
+                            backgroundColor: active ? "#e0f2fe" : "#ffffff",
+                            cursor: "pointer",
+                            display: "flex",
+                            alignItems: "center",
+                            gap: "4px",
+                          }}
+                        >
+                          {sl.type === "image" ? (
+                            <img
+                              src={sl.url}
+                              alt={sl.label}
+                              style={{
+                                width: "42px",
+                                height: "42px",
+                                objectFit: "cover",
+                                borderRadius: "5px",
+                                display: "block",
+                              }}
+                            />
+                          ) : (
+                            <div
+                              style={{
+                                width: "42px",
+                                height: "42px",
+                                borderRadius: "5px",
+                                backgroundColor: "#0f172a",
+                                color: "#fde047",
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "center",
+                                fontSize: "11px",
+                                fontWeight: "bold",
+                              }}
+                            >
+                              ▶ VID
+                            </div>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Price, Discount/Offer, Description & Action */}
+              <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
+                <div>
+                  <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", marginBottom: "8px" }}>
+                    {detailModalItem.is_verified ? (
+                      <span className="cm-verified-badge">
+                        <span className="cm-pulse-dot" />
+                        Verified Artisan Item
+                      </span>
+                    ) : (
+                      <span className="cm-pending-badge">Pending Approval</span>
+                    )}
+                    {hasDiscount && (
+                      <span className="cm-discount-badge">{discountPercent}% OFF</span>
+                    )}
+                    {detailModalItem.offer_label && (
+                      <span className="cm-offer-badge">★ {detailModalItem.offer_label}</span>
+                    )}
+                  </div>
+
+                  {/* Price Display */}
+                  <div style={{ marginBottom: "10px" }}>
+                    <span
+                      style={{
+                        fontSize: "22px",
+                        fontWeight: "bold",
+                        color: "#0f5278",
+                      }}
+                    >
+                      LKR {finalPrice.toLocaleString()}
+                    </span>
+                    {hasDiscount && (
+                      <span
+                        style={{
+                          marginLeft: "8px",
+                          fontSize: "13.5px",
+                          color: "#64748b",
+                          textDecoration: "line-through",
+                        }}
+                      >
+                        LKR {detailModalItem.price.toLocaleString()}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Rating Summary */}
+                  <div
+                    style={{
+                      fontSize: "12.5px",
+                      color: "#854d0e",
+                      backgroundColor: "#fef9c3",
+                      border: "1px solid #fde047",
+                      borderRadius: "8px",
+                      padding: "6px 10px",
+                      marginBottom: "10px",
+                      fontWeight: "bold",
+                    }}
+                  >
+                    {stat && stat.count > 0
+                      ? `${renderStarsString(stat.avg)} ${stat.avg.toFixed(1)} / 5 (${
+                          stat.count
+                        } customer ${stat.count === 1 ? "review" : "reviews"})`
+                      : "☆ No customer ratings yet"}
+                  </div>
+
+                  <div
+                    style={{
+                      fontSize: "12px",
+                      color: "#475569",
+                      marginBottom: "8px",
+                    }}
+                  >
+                    Available Stock: <strong>{detailModalItem.stock_qty}</strong> •{" "}
+                    {detailModalItem.hotel_delivery
+                      ? "Direct Hotel Delivery Available"
+                      : "Pickup / Arrangement"}
+                  </div>
+
+                  <div
+                    style={{
+                      backgroundColor: "#f8fafc",
+                      border: "1px solid #e2e8f0",
+                      borderRadius: "10px",
+                      padding: "10px 12px",
+                      fontSize: "13px",
+                      lineHeight: "1.55",
+                      color: "#1e293b",
+                      marginBottom: "12px",
+                    }}
+                  >
+                    <div
+                      style={{
+                        fontSize: "11.5px",
+                        fontWeight: "bold",
+                        color: "#0f5278",
+                        marginBottom: "4px",
+                      }}
+                    >
+                      Product Description
+                    </div>
+                    {detailModalItem.description ||
+                      "Authentic Sri Lankan craft item prepared by a local maker."}
+                  </div>
+                </div>
+
+                {/* Action Button */}
+                {session && profile?.role === "buyer" ? (
+                  detailModalItem.hotel_delivery && (
+                    <button
+                      type="button"
+                      className="cm-btn"
+                      onClick={() => openOrderForm(detailModalItem)}
+                      style={{
+                        width: "100%",
+                        padding: "11px",
+                        borderRadius: "10px",
+                        border: "none",
+                        backgroundColor: BUYER_THEME.primaryDark,
+                        color: "#ffffff",
+                        fontWeight: "bold",
+                        fontSize: "13.5px",
+                        cursor: "pointer",
+                      }}
+                    >
+                      Order for Hotel Delivery — LKR {finalPrice.toLocaleString()}
+                    </button>
+                  )
+                ) : !session ? (
+                  <button
+                    type="button"
+                    className="cm-btn"
+                    onClick={() => {
+                      setDetailModalItem(null);
+                      openAuth("login", "buyer");
+                    }}
+                    style={{
+                      width: "100%",
+                      padding: "11px",
+                      borderRadius: "10px",
+                      border: "none",
+                      backgroundColor: "#0f5278",
+                      color: "#ffffff",
+                      fontWeight: "bold",
+                      fontSize: "13.5px",
+                      cursor: "pointer",
+                    }}
+                  >
+                    Sign In to Order This Item
+                  </button>
+                ) : null}
+              </div>
+            </div>
+
+            {/* Bottom Section: Customer Reviews List */}
+            <div
+              style={{
+                borderTop: "1px solid #e2e8f0",
+                paddingTop: "14px",
+              }}
+            >
+              <h4 style={{ margin: "0 0 10px", color: "#0f5278", fontSize: "15px" }}>
+                Customer Reviews ({itemReviews.length})
+              </h4>
+
+              {itemReviews.length === 0 ? (
+                <div
+                  style={{
+                    backgroundColor: "#f8fafc",
+                    border: "1px dashed #cbd5e1",
+                    borderRadius: "10px",
+                    padding: "14px",
+                    textAlign: "center",
+                    fontSize: "12.5px",
+                    color: "#475569",
+                  }}
+                >
+                  No customer reviews yet for this product. Buyers can add star ratings, photos, and
+                  videos from their <strong>My Hotel Delivery Orders</strong> section after ordering.
+                </div>
+              ) : (
+                <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                  {itemReviews.map((rev) => (
+                    <div
+                      key={rev.id}
+                      style={{
+                        backgroundColor: "#fefce8",
+                        border: "1px solid #fde047",
+                        borderRadius: "11px",
+                        padding: "11px 13px",
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          flexWrap: "wrap",
+                          gap: "6px",
+                          marginBottom: "5px",
+                        }}
+                      >
+                        <div>
+                          <strong style={{ fontSize: "13px", color: "#0f5278" }}>
+                            {rev.buyer_name}
+                          </strong>{" "}
+                          <span className="cm-verified-badge" style={{ marginLeft: "4px" }}>
+                            Verified Buyer
+                          </span>
+                        </div>
+                        <div style={{ color: "#eab308", fontSize: "13.5px", fontWeight: "bold" }}>
+                          {renderStarsString(rev.rating)}{" "}
+                          <span style={{ color: "#713f12", fontSize: "12px" }}>
+                            ({rev.rating}/5)
+                          </span>
+                        </div>
+                      </div>
+
+                      {rev.comment && (
+                        <p
+                          style={{
+                            margin: "0 0 8px",
+                            fontSize: "12.5px",
+                            lineHeight: "1.5",
+                            color: "#1e293b",
+                          }}
+                        >
+                          {rev.comment}
+                        </p>
+                      )}
+
+                      {rev.image_urls && rev.image_urls.length > 0 && (
+                        <div
+                          style={{
+                            display: "flex",
+                            gap: "7px",
+                            flexWrap: "wrap",
+                            marginBottom: rev.video_url ? "8px" : 0,
+                          }}
+                        >
+                          {rev.image_urls.map((imgUrl, i) => (
+                            <img
+                              key={i}
+                              src={imgUrl}
+                              alt={`Customer review ${i + 1}`}
+                              style={{
+                                width: "74px",
+                                height: "74px",
+                                objectFit: "cover",
+                                borderRadius: "8px",
+                                border: "1px solid #eab308",
+                              }}
+                            />
+                          ))}
+                        </div>
+                      )}
+
+                      {rev.video_url && (
+                        <video
+                          src={rev.video_url}
+                          controls
+                          style={{
+                            width: "100%",
+                            maxHeight: "190px",
+                            borderRadius: "8px",
+                            backgroundColor: "#000000",
+                            marginTop: "4px",
+                          }}
+                        />
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Seller Edit Product Modal (Changes require Admin Approval)
+  function renderSellerEditProductModal() {
+    if (!editingProduct) return null;
+
+    return (
+      <div
+        onClick={() => setEditingProduct(null)}
+        style={{
+          position: "fixed",
+          inset: 0,
+          backgroundColor: "rgba(15, 23, 42, 0.68)",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          padding: "16px",
+          zIndex: 88,
+          overflowY: "auto",
+        }}
+      >
+        <div
+          className="cm-modal-pop"
+          onClick={(e) => e.stopPropagation()}
+          style={{
+            width: "100%",
+            maxWidth: "520px",
+            backgroundColor: "#ffffff",
+            borderRadius: "16px",
+            border: "2px solid #0f5278",
+            overflow: "hidden",
+            boxShadow: "0 22px 48px rgba(0,0,0,0.32)",
+            margin: "auto",
+          }}
+        >
+          <div
+            style={{
+              backgroundColor: "#0f5278",
+              color: "#ffffff",
+              padding: "13px 18px",
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+            }}
+          >
+            <div>
+              <div style={{ fontWeight: "bold", fontSize: "15.5px" }}>
+                Edit Product (Requires Admin Approval)
+              </div>
+              <div style={{ fontSize: "11.5px", color: "#bae6fd" }}>
+                Saved edits move the item to Pending until Admin approves
               </div>
             </div>
             <button
               type="button"
-              onClick={() => setViewingReviewsItem(null)}
+              onClick={() => setEditingProduct(null)}
               style={{
                 border: "none",
                 backgroundColor: "#ffffff",
@@ -2127,125 +2782,200 @@ export default function App() {
             </button>
           </div>
 
-          <div
+          <form
+            onSubmit={handleSaveEditedProduct}
             style={{
-              padding: "16px",
-              maxHeight: "72vh",
+              padding: "16px 18px",
+              maxHeight: "78vh",
               overflowY: "auto",
               display: "flex",
               flexDirection: "column",
-              gap: "12px",
+              gap: "9px",
             }}
           >
-            {itemReviews.length === 0 ? (
-              <div
+            <input
+              type="text"
+              placeholder="Product Title"
+              value={editProdTitle}
+              onChange={(e) => setEditProdTitle(e.target.value)}
+              style={compactInputStyle}
+            />
+
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
+              <select
+                value={editProdCategory}
+                onChange={(e) => setEditProdCategory(e.target.value)}
+                style={compactInputStyle}
+              >
+                {ALL_CATEGORIES.map((c) => (
+                  <option key={c.name} value={c.name}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+
+              <input
+                type="text"
+                placeholder="Origin City"
+                value={editProdCity}
+                onChange={(e) => setEditProdCity(e.target.value)}
+                style={compactInputStyle}
+              />
+            </div>
+
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
+              <input
+                type="number"
+                placeholder="Price (LKR)"
+                value={editProdPrice}
+                onChange={(e) => setEditProdPrice(e.target.value)}
+                style={compactInputStyle}
+              />
+              <input
+                type="number"
+                placeholder="Stock Qty"
+                value={editProdStock}
+                onChange={(e) => setEditProdStock(e.target.value)}
+                style={compactInputStyle}
+              />
+            </div>
+
+            <div style={{ display: "grid", gridTemplateColumns: "110px 1fr", gap: "8px" }}>
+              <input
+                type="number"
+                min="0"
+                max="90"
+                placeholder="Discount %"
+                value={editProdDiscount}
+                onChange={(e) => setEditProdDiscount(e.target.value)}
+                style={compactInputStyle}
+              />
+              <input
+                type="text"
+                placeholder="Special Offer Tag (e.g. Hotel Guest Deal)"
+                value={editProdOffer}
+                onChange={(e) => setEditProdOffer(e.target.value)}
+                style={compactInputStyle}
+              />
+            </div>
+
+            <textarea
+              rows={2}
+              placeholder="Product Description..."
+              value={editProdDesc}
+              onChange={(e) => setEditProdDesc(e.target.value)}
+              style={compactInputStyle}
+            />
+
+            {/* Choose Front / Cover Image from Existing Photos */}
+            {editExistingImages.length > 0 && (
+              <div>
+                <div style={{ fontSize: "12px", fontWeight: "bold", color: "#0f5278", marginBottom: "5px" }}>
+                  Select Front / Cover Image:
+                </div>
+                <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                  {editExistingImages.map((imgUrl, idx) => {
+                    const isCover = editCoverIdx === idx;
+                    return (
+                      <button
+                        key={`${imgUrl}-${idx}`}
+                        type="button"
+                        onClick={() => setEditCoverIdx(idx)}
+                        style={{
+                          padding: "3px",
+                          borderRadius: "8px",
+                          border: isCover ? "2px solid #16a34a" : "1px solid #cbd5e1",
+                          backgroundColor: isCover ? "#dcfce7" : "#ffffff",
+                          cursor: "pointer",
+                          textAlign: "center",
+                        }}
+                      >
+                        <img
+                          src={imgUrl}
+                          alt={`Option ${idx + 1}`}
+                          style={{
+                            width: "54px",
+                            height: "54px",
+                            objectFit: "cover",
+                            borderRadius: "6px",
+                            display: "block",
+                          }}
+                        />
+                        <div style={{ fontSize: "10px", fontWeight: "bold", color: "#14532d", marginTop: "2px" }}>
+                          {isCover ? "★ Cover" : `Img ${idx + 1}`}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px", fontSize: "12px" }}>
+              <label style={{ fontWeight: "bold", color: "#0f5278" }}>
+                Add / Replace Photos:
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  onChange={(e) => setEditNewImageFiles(e.target.files)}
+                  style={{ display: "block", marginTop: "4px", fontSize: "11px" }}
+                />
+              </label>
+
+              <label style={{ fontWeight: "bold", color: "#0f5278" }}>
+                Replace Video (optional):
+                <input
+                  type="file"
+                  accept="video/*"
+                  onChange={(e) => setEditNewVideoFile(e.target.files?.[0] || null)}
+                  style={{ display: "block", marginTop: "4px", fontSize: "11px" }}
+                />
+              </label>
+            </div>
+
+            <label style={{ fontSize: "12px", fontWeight: "bold", color: "#0f5278" }}>
+              <input
+                type="checkbox"
+                checked={editHotelDelivery}
+                onChange={(e) => setEditHotelDelivery(e.target.checked)}
+              />{" "}
+              Hotel Delivery Available
+            </label>
+
+            <button
+              type="submit"
+              className="cm-btn"
+              disabled={savingEditProduct}
+              style={{
+                padding: "10px",
+                borderRadius: "9px",
+                border: "none",
+                backgroundColor: "#0f5278",
+                color: "#ffffff",
+                fontWeight: "bold",
+                fontSize: "13px",
+                cursor: "pointer",
+              }}
+            >
+              {savingEditProduct ? "Saving Edit..." : "Save Edit & Request Admin Approval"}
+            </button>
+
+            {editProdMsg && (
+              <p
                 style={{
-                  textAlign: "center",
-                  padding: "22px 14px",
-                  backgroundColor: "#f8fafc",
-                  borderRadius: "10px",
-                  border: "1px dashed #cbd5e1",
-                  fontSize: "13px",
-                  color: "#475569",
+                  margin: 0,
+                  fontSize: "12px",
+                  fontWeight: "bold",
+                  color: editProdMsg.startsWith("Error") || editProdMsg.startsWith("Database")
+                    ? "#991b1b"
+                    : "#15803d",
                 }}
               >
-                No reviews have been posted for this item yet. Buyers who order this item can
-                submit star ratings, photos, and videos from their <strong>My Orders</strong> list.
-              </div>
-            ) : (
-              itemReviews.map((rev) => (
-                <div
-                  key={rev.id}
-                  style={{
-                    backgroundColor: "#fefce8",
-                    border: "1px solid #fde047",
-                    borderRadius: "12px",
-                    padding: "12px",
-                  }}
-                >
-                  <div
-                    style={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                      flexWrap: "wrap",
-                      gap: "6px",
-                      marginBottom: "6px",
-                    }}
-                  >
-                    <div>
-                      <strong style={{ fontSize: "13px", color: "#0f5278" }}>
-                        {rev.buyer_name}
-                      </strong>{" "}
-                      <span className="cm-verified-badge" style={{ marginLeft: "4px" }}>
-                        Verified Order
-                      </span>
-                    </div>
-                    <div style={{ color: "#eab308", fontSize: "14px", fontWeight: "bold" }}>
-                      {renderStarsString(rev.rating)}{" "}
-                      <span style={{ color: "#713f12", fontSize: "12px" }}>
-                        ({rev.rating}/5)
-                      </span>
-                    </div>
-                  </div>
-
-                  {rev.comment && (
-                    <p
-                      style={{
-                        margin: "0 0 8px",
-                        fontSize: "13px",
-                        lineHeight: "1.5",
-                        color: "#1e293b",
-                      }}
-                    >
-                      {rev.comment}
-                    </p>
-                  )}
-
-                  {rev.image_urls && rev.image_urls.length > 0 && (
-                    <div
-                      style={{
-                        display: "flex",
-                        gap: "8px",
-                        flexWrap: "wrap",
-                        marginBottom: rev.video_url ? "8px" : 0,
-                      }}
-                    >
-                      {rev.image_urls.map((imgUrl, i) => (
-                        <a key={i} href={imgUrl} target="_blank" rel="noreferrer">
-                          <img
-                            src={imgUrl}
-                            alt={`Review ${i + 1}`}
-                            style={{
-                              width: "84px",
-                              height: "84px",
-                              objectFit: "cover",
-                              borderRadius: "8px",
-                              border: "1px solid #eab308",
-                            }}
-                          />
-                        </a>
-                      ))}
-                    </div>
-                  )}
-
-                  {rev.video_url && (
-                    <video
-                      src={rev.video_url}
-                      controls
-                      style={{
-                        width: "100%",
-                        maxHeight: "200px",
-                        borderRadius: "8px",
-                        backgroundColor: "#000000",
-                        marginTop: "4px",
-                      }}
-                    />
-                  )}
-                </div>
-              ))
+                {editProdMsg}
+              </p>
             )}
-          </div>
+          </form>
         </div>
       </div>
     );
@@ -2978,7 +3708,7 @@ export default function App() {
   // 1. PUBLIC LANDING PAGE + REGISTER / LOGIN MODAL
   // =========================================================================
   if (!session) {
-    const allVerifiedTreasures = souvenirs.filter((s) => s.is_verified);
+    const allVerifiedTreasures = enrichedSouvenirs.filter((s) => s.is_verified);
     const listedTreasures =
       landingCategory === "All"
         ? allVerifiedTreasures
@@ -3174,7 +3904,7 @@ export default function App() {
               <div>
                 <h3 style={{ margin: 0, color: "#0f5278", fontSize: "17px" }}>
                   {landingCategory === "All"
-                    ? "Browse Sri Lankan Treasures (10 Categories + Curated Gift Boxes)"
+                    ? "Browse Sri Lankan Treasures (Click any card for Photos, Video & Reviews)"
                     : landingCategory}
                 </h3>
                 {activeLandingCatObj && (
@@ -3291,136 +4021,182 @@ export default function App() {
               </div>
             ) : (
               <div className="cm-compact-grid">
-                {listedTreasures.map((item) => (
-                  <div
-                    key={item.id}
-                    className="cm-card"
-                    style={{
-                      backgroundColor: "#ffffff",
-                      border: "1px solid #e2e8f0",
-                      borderRadius: "10px",
-                      padding: "8px",
-                      display: "flex",
-                      flexDirection: "column",
-                      justifyContent: "space-between",
-                    }}
-                  >
-                    <div>
-                      <div style={{ marginBottom: "7px" }}>
-                        {item.image_urls?.[0] ? (
-                          <img
-                            src={item.image_urls[0]}
-                            alt={item.title}
-                            style={{
-                              width: "100%",
-                              height: "120px",
-                              objectFit: "cover",
-                              borderRadius: "7px",
-                              backgroundColor: "#f0f9ff",
-                              display: "block",
-                            }}
-                          />
-                        ) : (
-                          <div
-                            style={{
-                              width: "100%",
-                              height: "120px",
-                              borderRadius: "7px",
-                              backgroundColor: "#e0f2fe",
-                              color: "#0f5278",
-                              display: "flex",
-                              alignItems: "center",
-                              justifyContent: "center",
-                              fontSize: "11px",
-                              fontWeight: "bold",
-                              textAlign: "center",
-                              padding: "6px",
-                            }}
-                          >
-                            {item.category}
-                          </div>
-                        )}
-                      </div>
-
-                      <div
-                        style={{
-                          fontSize: "12.5px",
-                          fontWeight: "bold",
-                          color: "#0c3b57",
-                          lineHeight: "1.35",
-                          marginBottom: "4px",
-                          display: "-webkit-box",
-                          WebkitLineClamp: 2,
-                          WebkitBoxOrient: "vertical",
-                          overflow: "hidden",
-                        }}
-                      >
-                        {item.title}
-                      </div>
-
-                      <div
-                        style={{
-                          fontSize: "13.5px",
-                          fontWeight: "bold",
-                          color: "#0284c7",
-                          marginBottom: "3px",
-                        }}
-                      >
-                        LKR {item.price.toLocaleString()}
-                      </div>
-
-                      <div
-                        style={{
-                          fontSize: "11px",
-                          color: "#64748b",
-                          whiteSpace: "nowrap",
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                          marginBottom: "6px",
-                        }}
-                      >
-                        {item.artisan_name}
-                        {item.origin_city ? ` • ${item.origin_city}` : ""}
-                      </div>
-
-                      <div
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "space-between",
-                          gap: "4px",
-                          flexWrap: "wrap",
-                          marginBottom: "7px",
-                        }}
-                      >
-                        <span className="cm-verified-badge">
-                          <span className="cm-pulse-dot" />
-                          Verified
-                        </span>
-                        {renderProductRatingBadge(item)}
-                      </div>
-                    </div>
-
-                    <button
-                      type="button"
-                      className="cm-btn"
-                      onClick={() => openAuth("login", "buyer")}
+                {listedTreasures.map((item) => {
+                  const { finalPrice, hasDiscount, discountPercent } = getEffectivePrice(item);
+                  return (
+                    <div
+                      key={item.id}
+                      className="cm-card"
+                      onClick={() => openProductDetailModal(item)}
                       style={{
-                        width: "100%",
-                        padding: "6px 8px",
-                        borderRadius: "7px",
-                        border: "none",
-                        backgroundColor: "#0f5278",
-                        color: "#ffffff",
-                        fontWeight: "bold",
-                        fontSize: "11.5px",
+                        backgroundColor: "#ffffff",
+                        border: "1px solid #e2e8f0",
+                        borderRadius: "10px",
+                        padding: "8px",
+                        display: "flex",
+                        flexDirection: "column",
+                        justifyContent: "space-between",
                         cursor: "pointer",
                       }}
                     >
-                      Sign In to Order
-                    </button>
-                  </div>
-                ))}
+                      <div>
+                        <div style={{ marginBottom: "7px", position: "relative" }}>
+                          {item.image_urls?.[0] ? (
+                            <img
+                              src={item.image_urls[0]}
+                              alt={item.title}
+                              style={{
+                                width: "100%",
+                                height: "120px",
+                                objectFit: "cover",
+                                borderRadius: "7px",
+                                backgroundColor: "#f0f9ff",
+                                display: "block",
+                              }}
+                            />
+                          ) : (
+                            <div
+                              style={{
+                                width: "100%",
+                                height: "120px",
+                                borderRadius: "7px",
+                                backgroundColor: "#e0f2fe",
+                                color: "#0f5278",
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "center",
+                                fontSize: "11px",
+                                fontWeight: "bold",
+                                textAlign: "center",
+                                padding: "6px",
+                              }}
+                            >
+                              {item.category}
+                            </div>
+                          )}
+                          {hasDiscount && (
+                            <span
+                              className="cm-discount-badge"
+                              style={{
+                                position: "absolute",
+                                top: "6px",
+                                left: "6px",
+                              }}
+                            >
+                              -{discountPercent}%
+                            </span>
+                          )}
+                        </div>
+
+                        <div
+                          style={{
+                            fontSize: "12.5px",
+                            fontWeight: "bold",
+                            color: "#0c3b57",
+                            lineHeight: "1.35",
+                            marginBottom: "4px",
+                            display: "-webkit-box",
+                            WebkitLineClamp: 2,
+                            WebkitBoxOrient: "vertical",
+                            overflow: "hidden",
+                          }}
+                        >
+                          {item.title}
+                        </div>
+
+                        <div
+                          style={{
+                            display: "flex",
+                            alignItems: "baseline",
+                            gap: "5px",
+                            marginBottom: "3px",
+                            flexWrap: "wrap",
+                          }}
+                        >
+                          <span
+                            style={{
+                              fontSize: "13.5px",
+                              fontWeight: "bold",
+                              color: "#0284c7",
+                            }}
+                          >
+                            LKR {finalPrice.toLocaleString()}
+                          </span>
+                          {hasDiscount && (
+                            <span
+                              style={{
+                                fontSize: "11px",
+                                color: "#94a3b8",
+                                textDecoration: "line-through",
+                              }}
+                            >
+                              {item.price.toLocaleString()}
+                            </span>
+                          )}
+                        </div>
+
+                        {item.offer_label && (
+                          <div style={{ marginBottom: "4px" }}>
+                            <span className="cm-offer-badge">★ {item.offer_label}</span>
+                          </div>
+                        )}
+
+                        <div
+                          style={{
+                            fontSize: "11px",
+                            color: "#64748b",
+                            whiteSpace: "nowrap",
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                            marginBottom: "6px",
+                          }}
+                        >
+                          {item.artisan_name}
+                          {item.origin_city ? ` • ${item.origin_city}` : ""}
+                        </div>
+
+                        <div
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            gap: "4px",
+                            flexWrap: "wrap",
+                            marginBottom: "7px",
+                          }}
+                        >
+                          <span className="cm-verified-badge">
+                            <span className="cm-pulse-dot" />
+                            Verified
+                          </span>
+                          {renderProductRatingBadge(item)}
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        className="cm-btn"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openProductDetailModal(item);
+                        }}
+                        style={{
+                          width: "100%",
+                          padding: "6px 8px",
+                          borderRadius: "7px",
+                          border: "none",
+                          backgroundColor: "#0f5278",
+                          color: "#ffffff",
+                          fontWeight: "bold",
+                          fontSize: "11.5px",
+                          cursor: "pointer",
+                        }}
+                      >
+                        View Details &amp; Reviews
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </section>
@@ -3707,7 +4483,7 @@ export default function App() {
           </div>
         </footer>
 
-        {renderReviewsViewerModal()}
+        {renderProductDetailModal()}
 
         {showAuthModal && (
           <div
@@ -4421,11 +5197,13 @@ export default function App() {
   );
   const normalizedQuery = searchQuery.trim().toLowerCase();
 
-  const allVerifiedSouvenirs = souvenirs.filter((s) => s.is_verified);
+  const allVerifiedSouvenirs = enrichedSouvenirs.filter((s) => s.is_verified);
 
   const searchedVerifiedSouvenirs = allVerifiedSouvenirs.filter((s) => {
     if (!normalizedQuery) return true;
-    const hay = `${s.title} ${s.category} ${s.artisan_name} ${s.origin_city} ${s.description}`.toLowerCase();
+    const hay = `${s.title} ${s.category} ${s.artisan_name} ${s.origin_city} ${
+      s.description
+    } ${s.offer_label || ""}`.toLowerCase();
     return hay.includes(normalizedQuery);
   });
 
@@ -4456,7 +5234,7 @@ export default function App() {
   );
 
   const myBuyerOrders = orders.filter((ord) => ord.buyer_id === session.user.id);
-  const mySellerProducts = souvenirs.filter(
+  const mySellerProducts = enrichedSouvenirs.filter(
     (s) =>
       s.seller_id === session.user.id ||
       (profile.shop_name && s.artisan_name.toLowerCase() === profile.shop_name.toLowerCase())
@@ -4489,6 +5267,7 @@ export default function App() {
 
   function renderCompactBuyerCard(item: Souvenir) {
     const soldCount = salesCountMap[item.id] || 0;
+    const { finalPrice, hasDiscount, discountPercent } = getEffectivePrice(item);
     const itemThreadKey = `${session?.user.id || ""}__${item.seller_id || item.artisan_name}`;
     const hasOrderedThisSeller = chatThreads.some(
       (t) => t.key === itemThreadKey || t.peerName === item.artisan_name
@@ -4498,6 +5277,7 @@ export default function App() {
       <div
         key={item.id}
         className="cm-card"
+        onClick={() => openProductDetailModal(item)}
         style={{
           backgroundColor: "#ffffff",
           border: `1px solid ${BUYER_THEME.border}`,
@@ -4506,10 +5286,11 @@ export default function App() {
           display: "flex",
           flexDirection: "column",
           justifyContent: "space-between",
+          cursor: "pointer",
         }}
       >
         <div>
-          <div style={{ marginBottom: "7px" }}>
+          <div style={{ marginBottom: "7px", position: "relative" }}>
             {item.image_urls?.[0] ? (
               <img
                 src={item.image_urls[0]}
@@ -4543,6 +5324,14 @@ export default function App() {
                 {item.category}
               </div>
             )}
+            {hasDiscount && (
+              <span
+                className="cm-discount-badge"
+                style={{ position: "absolute", top: "6px", left: "6px" }}
+              >
+                -{discountPercent}%
+              </span>
+            )}
           </div>
 
           <div
@@ -4560,6 +5349,12 @@ export default function App() {
           >
             {item.title}
           </div>
+
+          {item.offer_label && (
+            <div style={{ marginBottom: "4px" }}>
+              <span className="cm-offer-badge">★ {item.offer_label}</span>
+            </div>
+          )}
 
           {item.category === GIFT_BOX_CATEGORY.name && item.description && (
             <div
@@ -4585,14 +5380,29 @@ export default function App() {
             style={{
               display: "flex",
               justifyContent: "space-between",
-              alignItems: "center",
+              alignItems: "baseline",
               gap: "4px",
               marginBottom: "3px",
+              flexWrap: "wrap",
             }}
           >
-            <span style={{ fontSize: "13.5px", fontWeight: "bold", color: BUYER_THEME.primary }}>
-              LKR {item.price.toLocaleString()}
-            </span>
+            <div>
+              <span style={{ fontSize: "13.5px", fontWeight: "bold", color: BUYER_THEME.primary }}>
+                LKR {finalPrice.toLocaleString()}
+              </span>
+              {hasDiscount && (
+                <span
+                  style={{
+                    marginLeft: "5px",
+                    fontSize: "10.5px",
+                    color: "#94a3b8",
+                    textDecoration: "line-through",
+                  }}
+                >
+                  {item.price.toLocaleString()}
+                </span>
+              )}
+            </div>
             {soldCount > 0 && (
               <span style={{ fontSize: "10.5px", fontWeight: "bold", color: BUYER_THEME.muted }}>
                 {soldCount} sold
@@ -4637,7 +5447,10 @@ export default function App() {
             <button
               type="button"
               className="cm-btn"
-              onClick={() => openOrderForm(item)}
+              onClick={(e) => {
+                e.stopPropagation();
+                openOrderForm(item);
+              }}
               style={{
                 flex: 1,
                 padding: "6px 7px",
@@ -4656,7 +5469,8 @@ export default function App() {
           {hasOrderedThisSeller && (
             <button
               type="button"
-              onClick={() => {
+              onClick={(e) => {
+                e.stopPropagation();
                 const matched = chatThreads.find(
                   (t) => t.key === itemThreadKey || t.peerName === item.artisan_name
                 );
@@ -4817,22 +5631,6 @@ export default function App() {
               }}
             >
               Edit Profile
-            </button>
-            <button
-              type="button"
-              onClick={openProfileWindow}
-              style={{
-                padding: "7px 11px",
-                borderRadius: "8px",
-                border: `1px solid ${theme.border}`,
-                backgroundColor: "#ffffff",
-                color: theme.primaryDark,
-                fontWeight: "bold",
-                fontSize: "12px",
-                cursor: "pointer",
-              }}
-            >
-              Pop-up View
             </button>
             <button
               type="button"
@@ -5099,7 +5897,7 @@ export default function App() {
                     marginBottom: "7px",
                   }}
                 >
-                  Select Category (10 Craft &amp; Food Categories + Multi-Item Gift Boxes):
+                  Select Category (Click any item card for Daraz-style Photos, Video &amp; Reviews):
                 </div>
                 <div style={{ display: "flex", gap: "7px", flexWrap: "wrap" }}>
                   <button
@@ -5173,141 +5971,147 @@ export default function App() {
                   boxShadow: "0 10px 24px rgba(22, 163, 74, 0.14)",
                 }}
               >
-                <div
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                  }}
-                >
-                  <h4 style={{ margin: 0, color: BUYER_THEME.primaryDark }}>
-                    Hotel Delivery Order: {orderingItem.title}
-                  </h4>
-                  <button
-                    type="button"
-                    onClick={() => setOrderingItem(null)}
-                    style={{
-                      padding: "4px 10px",
-                      borderRadius: "6px",
-                      border: `1px solid ${BUYER_THEME.border}`,
-                      backgroundColor: BUYER_THEME.accentSoft,
-                      color: BUYER_THEME.primaryDark,
-                      fontWeight: "bold",
-                      cursor: "pointer",
-                    }}
-                  >
-                    Close
-                  </button>
-                </div>
-                <p style={{ fontSize: "12.5px", margin: "6px 0 10px" }}>
-                  Unit Price: <strong>LKR {orderingItem.price.toLocaleString()}</strong> • Seller:{" "}
-                  <strong>{orderingItem.artisan_name}</strong>
-                </p>
+                {(() => {
+                  const { finalPrice } = getEffectivePrice(orderingItem);
+                  const qtyNum = Math.max(1, parseInt(orderQty, 10) || 1);
+                  return (
+                    <>
+                      <div
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                        }}
+                      >
+                        <h4 style={{ margin: 0, color: BUYER_THEME.primaryDark }}>
+                          Hotel Delivery Order: {orderingItem.title}
+                        </h4>
+                        <button
+                          type="button"
+                          onClick={() => setOrderingItem(null)}
+                          style={{
+                            padding: "4px 10px",
+                            borderRadius: "6px",
+                            border: `1px solid ${BUYER_THEME.border}`,
+                            backgroundColor: BUYER_THEME.accentSoft,
+                            color: BUYER_THEME.primaryDark,
+                            fontWeight: "bold",
+                            cursor: "pointer",
+                          }}
+                        >
+                          Close
+                        </button>
+                      </div>
+                      <p style={{ fontSize: "12.5px", margin: "6px 0 10px" }}>
+                        Unit Price: <strong>LKR {finalPrice.toLocaleString()}</strong> • Seller:{" "}
+                        <strong>{orderingItem.artisan_name}</strong>
+                      </p>
 
-                <form
-                  onSubmit={handlePlaceOrder}
-                  style={{ display: "flex", flexDirection: "column", gap: "8px" }}
-                >
-                  <input
-                    type="text"
-                    placeholder="Your Full Name (Tourist)"
-                    value={touristName}
-                    onChange={(e) => setTouristName(e.target.value)}
-                    style={{
-                      ...compactInputStyle,
-                      borderColor: BUYER_THEME.border,
-                      backgroundColor: BUYER_THEME.pageBg,
-                      color: BUYER_THEME.text,
-                    }}
-                  />
-                  <input
-                    type="text"
-                    placeholder="WhatsApp / Phone / Email"
-                    value={touristContact}
-                    onChange={(e) => setTouristContact(e.target.value)}
-                    style={{
-                      ...compactInputStyle,
-                      borderColor: BUYER_THEME.border,
-                      backgroundColor: BUYER_THEME.pageBg,
-                      color: BUYER_THEME.text,
-                    }}
-                  />
-                  <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-                    <input
-                      type="text"
-                      placeholder="Hotel / Resort Name in Sri Lanka"
-                      value={hotelName}
-                      onChange={(e) => setHotelName(e.target.value)}
-                      style={{
-                        ...compactInputStyle,
-                        flex: "2 1 190px",
-                        borderColor: BUYER_THEME.border,
-                        backgroundColor: BUYER_THEME.pageBg,
-                        color: BUYER_THEME.text,
-                      }}
-                    />
-                    <input
-                      type="text"
-                      placeholder="Room No. (optional)"
-                      value={roomNumber}
-                      onChange={(e) => setRoomNumber(e.target.value)}
-                      style={{
-                        ...compactInputStyle,
-                        flex: "1 1 100px",
-                        borderColor: BUYER_THEME.border,
-                        backgroundColor: BUYER_THEME.pageBg,
-                        color: BUYER_THEME.text,
-                      }}
-                    />
-                  </div>
-                  <input
-                    type="number"
-                    min="1"
-                    max={Math.max(1, orderingItem.stock_qty)}
-                    placeholder="Quantity"
-                    value={orderQty}
-                    onChange={(e) => setOrderQty(e.target.value)}
-                    style={{
-                      ...compactInputStyle,
-                      borderColor: BUYER_THEME.border,
-                      backgroundColor: BUYER_THEME.pageBg,
-                      color: BUYER_THEME.text,
-                    }}
-                  />
-                  <input
-                    type="text"
-                    placeholder="Delivery time or gift note (optional)"
-                    value={deliveryNotes}
-                    onChange={(e) => setDeliveryNotes(e.target.value)}
-                    style={{
-                      ...compactInputStyle,
-                      borderColor: BUYER_THEME.border,
-                      backgroundColor: BUYER_THEME.pageBg,
-                      color: BUYER_THEME.text,
-                    }}
-                  />
-                  <button
-                    type="submit"
-                    className="cm-btn"
-                    disabled={submittingOrder}
-                    style={{
-                      padding: "9px",
-                      borderRadius: "8px",
-                      border: "none",
-                      backgroundColor: BUYER_THEME.primaryDark,
-                      color: "#ffffff",
-                      fontWeight: "bold",
-                      fontSize: "13px",
-                      cursor: "pointer",
-                    }}
-                  >
-                    {submittingOrder
-                      ? "Placing Order..."
-                      : `Confirm Hotel Order (LKR ${(
-                          orderingItem.price * Math.max(1, parseInt(orderQty, 10) || 1)
-                        ).toLocaleString()})`}
-                  </button>
-                </form>
+                      <form
+                        onSubmit={handlePlaceOrder}
+                        style={{ display: "flex", flexDirection: "column", gap: "8px" }}
+                      >
+                        <input
+                          type="text"
+                          placeholder="Your Full Name (Tourist)"
+                          value={touristName}
+                          onChange={(e) => setTouristName(e.target.value)}
+                          style={{
+                            ...compactInputStyle,
+                            borderColor: BUYER_THEME.border,
+                            backgroundColor: BUYER_THEME.pageBg,
+                            color: BUYER_THEME.text,
+                          }}
+                        />
+                        <input
+                          type="text"
+                          placeholder="WhatsApp / Phone / Email"
+                          value={touristContact}
+                          onChange={(e) => setTouristContact(e.target.value)}
+                          style={{
+                            ...compactInputStyle,
+                            borderColor: BUYER_THEME.border,
+                            backgroundColor: BUYER_THEME.pageBg,
+                            color: BUYER_THEME.text,
+                          }}
+                        />
+                        <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                          <input
+                            type="text"
+                            placeholder="Hotel / Resort Name in Sri Lanka"
+                            value={hotelName}
+                            onChange={(e) => setHotelName(e.target.value)}
+                            style={{
+                              ...compactInputStyle,
+                              flex: "2 1 190px",
+                              borderColor: BUYER_THEME.border,
+                              backgroundColor: BUYER_THEME.pageBg,
+                              color: BUYER_THEME.text,
+                            }}
+                          />
+                          <input
+                            type="text"
+                            placeholder="Room No. (optional)"
+                            value={roomNumber}
+                            onChange={(e) => setRoomNumber(e.target.value)}
+                            style={{
+                              ...compactInputStyle,
+                              flex: "1 1 100px",
+                              borderColor: BUYER_THEME.border,
+                              backgroundColor: BUYER_THEME.pageBg,
+                              color: BUYER_THEME.text,
+                            }}
+                          />
+                        </div>
+                        <input
+                          type="number"
+                          min="1"
+                          max={Math.max(1, orderingItem.stock_qty)}
+                          placeholder="Quantity"
+                          value={orderQty}
+                          onChange={(e) => setOrderQty(e.target.value)}
+                          style={{
+                            ...compactInputStyle,
+                            borderColor: BUYER_THEME.border,
+                            backgroundColor: BUYER_THEME.pageBg,
+                            color: BUYER_THEME.text,
+                          }}
+                        />
+                        <input
+                          type="text"
+                          placeholder="Delivery time or gift note (optional)"
+                          value={deliveryNotes}
+                          onChange={(e) => setDeliveryNotes(e.target.value)}
+                          style={{
+                            ...compactInputStyle,
+                            borderColor: BUYER_THEME.border,
+                            backgroundColor: BUYER_THEME.pageBg,
+                            color: BUYER_THEME.text,
+                          }}
+                        />
+                        <button
+                          type="submit"
+                          className="cm-btn"
+                          disabled={submittingOrder}
+                          style={{
+                            padding: "9px",
+                            borderRadius: "8px",
+                            border: "none",
+                            backgroundColor: BUYER_THEME.primaryDark,
+                            color: "#ffffff",
+                            fontWeight: "bold",
+                            fontSize: "13px",
+                            cursor: "pointer",
+                          }}
+                        >
+                          {submittingOrder
+                            ? "Placing Order..."
+                            : `Confirm Hotel Order (LKR ${(finalPrice * qtyNum).toLocaleString()})`}
+                        </button>
+                      </form>
+                    </>
+                  );
+                })()}
                 {orderStatusMsg && (
                   <p style={{ marginTop: "8px", fontSize: "12.5px", fontWeight: "bold", color: "#15803d" }}>
                     {orderStatusMsg}
@@ -5577,7 +6381,7 @@ export default function App() {
         )}
 
         {/* ===================================================================== */}
-        {/* SELLER VIEW (Colored dynamically by Admin-approved Plan)              */}
+        {/* SELLER VIEW (Cover Photo Picker + Discounts/Offers + Edit + Orders)   */}
         {/* ===================================================================== */}
         {profile.role === "seller" && activeSellerPlan && (
           <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
@@ -5828,6 +6632,7 @@ export default function App() {
                   </div>
                 )}
 
+                {/* Price, Stock, Discount % & Special Offer */}
                 <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
                   <input
                     type="number"
@@ -5849,12 +6654,43 @@ export default function App() {
                     onChange={(e) => setStockQty(e.target.value)}
                     style={{
                       ...compactInputStyle,
-                      width: "105px",
+                      width: "95px",
                       borderColor: activeSellerPlan.theme.border,
                       backgroundColor: activeSellerPlan.theme.pageBg,
                       color: activeSellerPlan.theme.text,
                     }}
                   />
+                  <input
+                    type="number"
+                    min="0"
+                    max="90"
+                    placeholder="Discount % (e.g. 15)"
+                    value={discountPercent}
+                    onChange={(e) => setDiscountPercent(e.target.value)}
+                    style={{
+                      ...compactInputStyle,
+                      width: "120px",
+                      borderColor: activeSellerPlan.theme.border,
+                      backgroundColor: activeSellerPlan.theme.pageBg,
+                      color: activeSellerPlan.theme.text,
+                    }}
+                  />
+                  <input
+                    type="text"
+                    placeholder="Offer Label (e.g. Hotel Guest Deal)"
+                    value={offerLabel}
+                    onChange={(e) => setOfferLabel(e.target.value)}
+                    style={{
+                      ...compactInputStyle,
+                      flex: "1 1 160px",
+                      borderColor: activeSellerPlan.theme.border,
+                      backgroundColor: activeSellerPlan.theme.pageBg,
+                      color: activeSellerPlan.theme.text,
+                    }}
+                  />
+                </div>
+
+                <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
                   <input
                     type="text"
                     placeholder="Artisan / Shop Name"
@@ -5903,7 +6739,10 @@ export default function App() {
                       type="file"
                       accept="image/*"
                       multiple
-                      onChange={(e) => setImageFiles(e.target.files)}
+                      onChange={(e) => {
+                        setImageFiles(e.target.files);
+                        setCoverPhotoIndex(0);
+                      }}
                       style={{ display: "block", marginTop: "3px", fontSize: "11.5px" }}
                     />
                   </label>
@@ -5925,6 +6764,60 @@ export default function App() {
                     Hotel Delivery
                   </label>
                 </div>
+
+                {/* Front / Cover Image Selector when photos are picked */}
+                {imageFiles && imageFiles.length > 1 && (
+                  <div
+                    style={{
+                      backgroundColor: activeSellerPlan.theme.pageBg,
+                      border: `1px solid ${activeSellerPlan.theme.border}`,
+                      borderRadius: "9px",
+                      padding: "8px 10px",
+                    }}
+                  >
+                    <div
+                      style={{
+                        fontSize: "11.5px",
+                        fontWeight: "bold",
+                        color: activeSellerPlan.theme.primaryDark,
+                        marginBottom: "5px",
+                      }}
+                    >
+                      Choose Front / Cover Image (shows first on card &amp; slideshow):
+                    </div>
+                    <div style={{ display: "flex", gap: "7px", flexWrap: "wrap" }}>
+                      {Array.from(imageFiles)
+                        .slice(0, 4)
+                        .map((f, idx) => {
+                          const selected = coverPhotoIndex === idx;
+                          return (
+                            <button
+                              key={`${f.name}-${idx}`}
+                              type="button"
+                              onClick={() => setCoverPhotoIndex(idx)}
+                              style={{
+                                padding: "5px 9px",
+                                borderRadius: "7px",
+                                border: selected
+                                  ? `2px solid ${activeSellerPlan.theme.primaryDark}`
+                                  : `1px solid ${activeSellerPlan.theme.border}`,
+                                backgroundColor: selected
+                                  ? activeSellerPlan.theme.accentSoft
+                                  : "#ffffff",
+                                color: activeSellerPlan.theme.primaryDark,
+                                fontWeight: "bold",
+                                fontSize: "11px",
+                                cursor: "pointer",
+                              }}
+                            >
+                              {selected ? "★ Cover: " : `Photo ${idx + 1}: `}
+                              {f.name.slice(0, 14)}
+                            </button>
+                          );
+                        })}
+                    </div>
+                  </div>
+                )}
 
                 <button
                   type="submit"
@@ -5978,98 +6871,142 @@ export default function App() {
                   {activeSellerPlan.maxItems !== null ? ` / ${activeSellerPlan.maxItems}` : ""})
                 </h4>
                 <div className="cm-compact-grid">
-                  {mySellerProducts.map((item) => (
-                    <div
-                      key={item.id}
-                      className="cm-card"
-                      style={{
-                        backgroundColor: "#ffffff",
-                        border: `1px solid ${activeSellerPlan.theme.border}`,
-                        borderRadius: "10px",
-                        padding: "8px",
-                        display: "flex",
-                        flexDirection: "column",
-                        justifyContent: "space-between",
-                      }}
-                    >
-                      <div>
-                        {item.image_urls?.[0] ? (
-                          <img
-                            src={item.image_urls[0]}
-                            alt={item.title}
-                            style={{
-                              width: "100%",
-                              height: "110px",
-                              objectFit: "cover",
-                              borderRadius: "7px",
-                              marginBottom: "6px",
-                              display: "block",
-                            }}
-                          />
-                        ) : (
-                          <div
-                            style={{
-                              width: "100%",
-                              height: "110px",
-                              borderRadius: "7px",
-                              backgroundColor: activeSellerPlan.theme.accentSoft,
-                              color: activeSellerPlan.theme.primaryDark,
-                              display: "flex",
-                              alignItems: "center",
-                              justifyContent: "center",
-                              fontSize: "11px",
-                              fontWeight: "bold",
-                              marginBottom: "6px",
-                              textAlign: "center",
-                              padding: "6px",
-                            }}
-                          >
-                            {item.category}
-                          </div>
-                        )}
-                        <div
-                          style={{
-                            fontSize: "12px",
-                            fontWeight: "bold",
-                            color: activeSellerPlan.theme.text,
-                            marginBottom: "3px",
-                            whiteSpace: "nowrap",
-                            overflow: "hidden",
-                            textOverflow: "ellipsis",
-                          }}
-                        >
-                          {item.title}
-                        </div>
-                        <div
-                          style={{
-                            fontSize: "13px",
-                            fontWeight: "bold",
-                            color: activeSellerPlan.theme.primaryDark,
-                            marginBottom: "3px",
-                          }}
-                        >
-                          LKR {item.price.toLocaleString()}
-                        </div>
-                        <div style={{ fontSize: "11px", color: activeSellerPlan.theme.muted, marginBottom: "6px" }}>
-                          {item.category} • Stock: {item.stock_qty}
-                        </div>
-                      </div>
+                  {mySellerProducts.map((item) => {
+                    const { finalPrice, hasDiscount, discountPercent } = getEffectivePrice(item);
+                    return (
                       <div
+                        key={item.id}
+                        className="cm-card"
+                        onClick={() => openProductDetailModal(item)}
                         style={{
+                          backgroundColor: "#ffffff",
+                          border: `1px solid ${activeSellerPlan.theme.border}`,
+                          borderRadius: "10px",
+                          padding: "8px",
                           display: "flex",
-                          alignItems: "center",
+                          flexDirection: "column",
                           justifyContent: "space-between",
-                          gap: "4px",
-                          flexWrap: "wrap",
+                          cursor: "pointer",
                         }}
                       >
-                        <span className={item.is_verified ? "cm-verified-badge" : "cm-pending-badge"}>
-                          {item.is_verified ? "Verified" : "Pending"}
-                        </span>
-                        {renderProductRatingBadge(item)}
+                        <div>
+                          <div style={{ position: "relative", marginBottom: "6px" }}>
+                            {item.image_urls?.[0] ? (
+                              <img
+                                src={item.image_urls[0]}
+                                alt={item.title}
+                                style={{
+                                  width: "100%",
+                                  height: "110px",
+                                  objectFit: "cover",
+                                  borderRadius: "7px",
+                                  display: "block",
+                                }}
+                              />
+                            ) : (
+                              <div
+                                style={{
+                                  width: "100%",
+                                  height: "110px",
+                                  borderRadius: "7px",
+                                  backgroundColor: activeSellerPlan.theme.accentSoft,
+                                  color: activeSellerPlan.theme.primaryDark,
+                                  display: "flex",
+                                  alignItems: "center",
+                                  justifyContent: "center",
+                                  fontSize: "11px",
+                                  fontWeight: "bold",
+                                  textAlign: "center",
+                                  padding: "6px",
+                                }}
+                              >
+                                {item.category}
+                              </div>
+                            )}
+                            {hasDiscount && (
+                              <span
+                                className="cm-discount-badge"
+                                style={{ position: "absolute", top: "5px", left: "5px" }}
+                              >
+                                -{discountPercent}%
+                              </span>
+                            )}
+                          </div>
+                          <div
+                            style={{
+                              fontSize: "12px",
+                              fontWeight: "bold",
+                              color: activeSellerPlan.theme.text,
+                              marginBottom: "3px",
+                              whiteSpace: "nowrap",
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                            }}
+                          >
+                            {item.title}
+                          </div>
+                          <div
+                            style={{
+                              fontSize: "13px",
+                              fontWeight: "bold",
+                              color: activeSellerPlan.theme.primaryDark,
+                              marginBottom: "3px",
+                            }}
+                          >
+                            LKR {finalPrice.toLocaleString()}
+                          </div>
+                          {item.offer_label && (
+                            <div style={{ marginBottom: "3px" }}>
+                              <span className="cm-offer-badge">★ {item.offer_label}</span>
+                            </div>
+                          )}
+                          <div style={{ fontSize: "11px", color: activeSellerPlan.theme.muted, marginBottom: "6px" }}>
+                            {item.category} • Stock: {item.stock_qty}
+                          </div>
+                        </div>
+
+                        <div style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
+                          <div
+                            style={{
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "space-between",
+                              gap: "4px",
+                              flexWrap: "wrap",
+                            }}
+                          >
+                            <span
+                              className={item.is_verified ? "cm-verified-badge" : "cm-pending-badge"}
+                            >
+                              {item.is_verified ? "Verified" : "Pending Admin"}
+                            </span>
+                            {renderProductRatingBadge(item)}
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openEditProductModal(item);
+                            }}
+                            style={{
+                              width: "100%",
+                              padding: "5px 8px",
+                              borderRadius: "7px",
+                              border: `1px solid ${activeSellerPlan.theme.border}`,
+                              backgroundColor: activeSellerPlan.theme.accentSoft,
+                              color: activeSellerPlan.theme.primaryDark,
+                              fontWeight: "bold",
+                              fontSize: "11px",
+                              cursor: "pointer",
+                            }}
+                          >
+                            Edit (Admin Approval)
+                          </button>
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             )}
@@ -6202,7 +7139,7 @@ export default function App() {
         )}
 
         {/* ===================================================================== */}
-        {/* ADMIN VIEW (Sky Blue Theme + Subscription Payment Slip Approvals)     */}
+        {/* ADMIN VIEW (Sky Blue Theme + Subscription & Product/Edit Approvals)   */}
         {/* ===================================================================== */}
         {profile.role === "admin" && (
           <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
@@ -6385,130 +7322,146 @@ export default function App() {
               }}
             >
               <h4 style={{ margin: "0 0 10px", color: ADMIN_THEME.primaryDark, fontSize: "15px" }}>
-                Admin Product &amp; Seller Verification ({souvenirs.length})
+                Admin Product &amp; Edit Approvals ({enrichedSouvenirs.length})
               </h4>
-              {souvenirs.length === 0 ? (
+              {enrichedSouvenirs.length === 0 ? (
                 <p style={{ margin: 0, fontSize: "12.5px", color: ADMIN_THEME.muted }}>
                   No products submitted yet.
                 </p>
               ) : (
                 <div className="cm-compact-grid">
-                  {souvenirs.map((item) => (
-                    <div
-                      key={item.id}
-                      className="cm-card"
-                      style={{
-                        backgroundColor: "#ffffff",
-                        border: `1px solid ${ADMIN_THEME.border}`,
-                        borderRadius: "10px",
-                        padding: "8px",
-                        display: "flex",
-                        flexDirection: "column",
-                        justifyContent: "space-between",
-                        gap: "6px",
-                      }}
-                    >
-                      <div>
-                        {item.image_urls?.[0] ? (
-                          <img
-                            src={item.image_urls[0]}
-                            alt={item.title}
-                            style={{
-                              width: "100%",
-                              height: "110px",
-                              objectFit: "cover",
-                              borderRadius: "7px",
-                              marginBottom: "6px",
-                              display: "block",
-                            }}
-                          />
-                        ) : (
-                          <div
-                            style={{
-                              width: "100%",
-                              height: "110px",
-                              borderRadius: "7px",
-                              backgroundColor: ADMIN_THEME.accentSoft,
-                              color: ADMIN_THEME.primaryDark,
-                              display: "flex",
-                              alignItems: "center",
-                              justifyContent: "center",
-                              fontSize: "11px",
-                              fontWeight: "bold",
-                              marginBottom: "6px",
-                              textAlign: "center",
-                              padding: "6px",
-                            }}
-                          >
-                            {item.category}
-                          </div>
-                        )}
-
-                        <div
-                          style={{
-                            fontSize: "12px",
-                            fontWeight: "bold",
-                            color: ADMIN_THEME.text,
-                            marginBottom: "2px",
-                            whiteSpace: "nowrap",
-                            overflow: "hidden",
-                            textOverflow: "ellipsis",
-                          }}
-                        >
-                          {item.title}
-                        </div>
-                        <div style={{ fontSize: "12.5px", fontWeight: "bold", color: ADMIN_THEME.primary, marginBottom: "2px" }}>
-                          LKR {item.price.toLocaleString()}
-                        </div>
-                        <div
-                          style={{
-                            fontSize: "11px",
-                            color: ADMIN_THEME.muted,
-                            whiteSpace: "nowrap",
-                            overflow: "hidden",
-                            textOverflow: "ellipsis",
-                            marginBottom: "5px",
-                          }}
-                        >
-                          {item.artisan_name} • {item.category}
-                        </div>
-
-                        <div
-                          style={{
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "space-between",
-                            gap: "4px",
-                            flexWrap: "wrap",
-                          }}
-                        >
-                          <span className={item.is_verified ? "cm-verified-badge" : "cm-pending-badge"}>
-                            {item.is_verified ? "Verified" : "Pending"}
-                          </span>
-                          {renderProductRatingBadge(item)}
-                        </div>
-                      </div>
-
-                      <button
-                        type="button"
-                        className="cm-btn"
-                        onClick={() => handleToggleVerify(item)}
+                  {enrichedSouvenirs.map((item) => {
+                    const { finalPrice, hasDiscount, discountPercent } = getEffectivePrice(item);
+                    return (
+                      <div
+                        key={item.id}
+                        className="cm-card"
+                        onClick={() => openProductDetailModal(item)}
                         style={{
-                          width: "100%",
-                          padding: "6px 8px",
-                          borderRadius: "7px",
-                          border: "none",
-                          backgroundColor: item.is_verified ? "#fef08a" : ADMIN_THEME.primaryDark,
-                          color: item.is_verified ? "#713f12" : "#ffffff",
-                          fontWeight: "bold",
-                          fontSize: "11.5px",
+                          backgroundColor: "#ffffff",
+                          border: `1px solid ${ADMIN_THEME.border}`,
+                          borderRadius: "10px",
+                          padding: "8px",
+                          display: "flex",
+                          flexDirection: "column",
+                          justifyContent: "space-between",
+                          gap: "6px",
                           cursor: "pointer",
                         }}
                       >
-                        {item.is_verified ? "Unverify" : "Verify Item"}
-                      </button>
-                    </div>
-                  ))}
+                        <div>
+                          <div style={{ position: "relative", marginBottom: "6px" }}>
+                            {item.image_urls?.[0] ? (
+                              <img
+                                src={item.image_urls[0]}
+                                alt={item.title}
+                                style={{
+                                  width: "100%",
+                                  height: "110px",
+                                  objectFit: "cover",
+                                  borderRadius: "7px",
+                                  display: "block",
+                                }}
+                              />
+                            ) : (
+                              <div
+                                style={{
+                                  width: "100%",
+                                  height: "110px",
+                                  borderRadius: "7px",
+                                  backgroundColor: ADMIN_THEME.accentSoft,
+                                  color: ADMIN_THEME.primaryDark,
+                                  display: "flex",
+                                  alignItems: "center",
+                                  justifyContent: "center",
+                                  fontSize: "11px",
+                                  fontWeight: "bold",
+                                  textAlign: "center",
+                                  padding: "6px",
+                                }}
+                              >
+                                {item.category}
+                              </div>
+                            )}
+                            {hasDiscount && (
+                              <span
+                                className="cm-discount-badge"
+                                style={{ position: "absolute", top: "5px", left: "5px" }}
+                              >
+                                -{discountPercent}%
+                              </span>
+                            )}
+                          </div>
+
+                          <div
+                            style={{
+                              fontSize: "12px",
+                              fontWeight: "bold",
+                              color: ADMIN_THEME.text,
+                              marginBottom: "2px",
+                              whiteSpace: "nowrap",
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                            }}
+                          >
+                            {item.title}
+                          </div>
+                          <div style={{ fontSize: "12.5px", fontWeight: "bold", color: ADMIN_THEME.primary, marginBottom: "2px" }}>
+                            LKR {finalPrice.toLocaleString()}
+                          </div>
+                          <div
+                            style={{
+                              fontSize: "11px",
+                              color: ADMIN_THEME.muted,
+                              whiteSpace: "nowrap",
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                              marginBottom: "5px",
+                            }}
+                          >
+                            {item.artisan_name} • {item.category}
+                          </div>
+
+                          <div
+                            style={{
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "space-between",
+                              gap: "4px",
+                              flexWrap: "wrap",
+                            }}
+                          >
+                            <span className={item.is_verified ? "cm-verified-badge" : "cm-pending-badge"}>
+                              {item.is_verified ? "Verified" : "Pending Approval"}
+                            </span>
+                            {renderProductRatingBadge(item)}
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          className="cm-btn"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleToggleVerify(item);
+                          }}
+                          style={{
+                            width: "100%",
+                            padding: "6px 8px",
+                            borderRadius: "7px",
+                            border: "none",
+                            backgroundColor: item.is_verified ? "#fef08a" : ADMIN_THEME.primaryDark,
+                            color: item.is_verified ? "#713f12" : "#ffffff",
+                            fontWeight: "bold",
+                            fontSize: "11.5px",
+                            cursor: "pointer",
+                          }}
+                        >
+                          {item.is_verified ? "Unverify" : "Approve / Verify"}
+                        </button>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -6567,10 +7520,11 @@ export default function App() {
         )}
 
         {/* ===================================================================== */}
-        {/* MODALS (Write Review, View Reviews, Change Plan, Payment, Profile, Chat) */}
+        {/* MODALS (Product Detail Pop-up, Seller Edit, Write Review, Plan, Chat) */}
         {/* ===================================================================== */}
+        {renderProductDetailModal()}
+        {renderSellerEditProductModal()}
         {renderWriteReviewModal()}
-        {renderReviewsViewerModal()}
 
         {showChangePlanModal && profile.role === "seller" && (
           <div
@@ -6658,12 +7612,12 @@ export default function App() {
               className="cm-modal-pop"
               style={{
                 width: "100%",
-                maxWidth: "460px",
+                maxWidth: "440px",
                 backgroundColor: "#ffffff",
                 borderRadius: "16px",
                 border: `2px solid ${theme.border}`,
                 overflow: "hidden",
-                boxShadow: "0 18px 40px rgba(0, 0, 0, 0.25)",
+                boxShadow: "0 20px 44px rgba(0, 0, 0, 0.25)",
                 margin: "auto",
               }}
             >
@@ -6678,10 +7632,10 @@ export default function App() {
                 }}
               >
                 <div>
-                  <div style={{ fontWeight: "bold", fontSize: "16px" }}>
-                    {profile.role.toUpperCase()} Profile Settings
+                  <div style={{ fontWeight: "bold", fontSize: "16px" }}>Edit Profile</div>
+                  <div style={{ fontSize: "11.5px", opacity: 0.9 }}>
+                    {profile.role.toUpperCase()} Account
                   </div>
-                  <div style={{ fontSize: "11.5px", opacity: 0.88 }}>{session.user.email}</div>
                 </div>
                 <button
                   type="button"
@@ -6702,16 +7656,21 @@ export default function App() {
 
               <form
                 onSubmit={handleSaveProfile}
-                style={{ padding: "16px 18px", display: "flex", flexDirection: "column", gap: "10px" }}
+                style={{
+                  padding: "16px 18px",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "10px",
+                }}
               >
                 <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
                   {previewAvatar ? (
                     <img
                       src={previewAvatar}
-                      alt="Profile Preview"
+                      alt="Profile avatar"
                       style={{
-                        width: "60px",
-                        height: "60px",
+                        width: "56px",
+                        height: "56px",
                         borderRadius: "999px",
                         objectFit: "cover",
                         border: `2px solid ${theme.primary}`,
@@ -6720,8 +7679,8 @@ export default function App() {
                   ) : (
                     <div
                       style={{
-                        width: "60px",
-                        height: "60px",
+                        width: "56px",
+                        height: "56px",
                         borderRadius: "999px",
                         backgroundColor: theme.badgeBg,
                         color: theme.badgeText,
@@ -6733,35 +7692,19 @@ export default function App() {
                         border: `2px solid ${theme.primary}`,
                       }}
                     >
-                      {getInitials(editFullName || profile.full_name || profile.shop_name)}
+                      {getInitials(editFullName || profile.full_name)}
                     </div>
                   )}
-
-                  <div style={{ flex: 1 }}>
-                    <label style={{ fontSize: "12px", fontWeight: "bold", color: theme.primaryDark }}>
-                      Profile Picture:
-                      <input
-                        type="file"
-                        accept="image/*"
-                        onChange={(e) => setAvatarFile(e.target.files?.[0] || null)}
-                        style={{ display: "block", marginTop: "4px", fontSize: "11.5px" }}
-                      />
-                    </label>
-                  </div>
+                  <label style={{ fontSize: "12px", fontWeight: "bold", color: theme.primaryDark }}>
+                    Upload Profile Photo:
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => setAvatarFile(e.target.files?.[0] || null)}
+                      style={{ display: "block", marginTop: "4px", fontSize: "11.5px" }}
+                    />
+                  </label>
                 </div>
-
-                <input
-                  type="text"
-                  placeholder="Profile Picture URL (optional)"
-                  value={editAvatarUrl}
-                  onChange={(e) => setEditAvatarUrl(e.target.value)}
-                  style={{
-                    ...compactInputStyle,
-                    borderColor: theme.border,
-                    backgroundColor: theme.pageBg,
-                    color: theme.text,
-                  }}
-                />
 
                 <input
                   type="text"
@@ -6806,7 +7749,7 @@ export default function App() {
 
                 <input
                   type="text"
-                  placeholder="City / Town (e.g. Colombo, Kandy, Galle)"
+                  placeholder="City / Town"
                   value={editCity}
                   onChange={(e) => setEditCity(e.target.value)}
                   style={{
@@ -6823,7 +7766,7 @@ export default function App() {
                   disabled={savingProfile}
                   style={{
                     padding: "10px",
-                    borderRadius: "8px",
+                    borderRadius: "9px",
                     border: "none",
                     backgroundColor: theme.primaryDark,
                     color: "#ffffff",
@@ -6841,7 +7784,10 @@ export default function App() {
                       margin: 0,
                       fontSize: "12.5px",
                       fontWeight: "bold",
-                      color: theme.primaryDark,
+                      color: profileStatusMsg.startsWith("Error") ||
+                      profileStatusMsg.startsWith("Could")
+                        ? "#991b1b"
+                        : "#15803d",
                     }}
                   >
                     {profileStatusMsg}
@@ -6862,19 +7808,21 @@ export default function App() {
               alignItems: "center",
               justifyContent: "center",
               padding: "16px",
-              zIndex: 60,
+              zIndex: 70,
+              overflowY: "auto",
             }}
           >
             <div
               className="cm-modal-pop"
               style={{
                 width: "100%",
-                maxWidth: "460px",
+                maxWidth: "520px",
                 backgroundColor: "#ffffff",
-                borderRadius: "14px",
-                border: `2px solid ${theme.primaryDark}`,
+                borderRadius: "16px",
+                border: `2px solid ${theme.border}`,
                 overflow: "hidden",
-                boxShadow: "0 16px 36px rgba(0,0,0,0.25)",
+                boxShadow: "0 20px 44px rgba(0, 0, 0, 0.25)",
+                margin: "auto",
               }}
             >
               <div
@@ -6888,11 +7836,11 @@ export default function App() {
                 }}
               >
                 <div>
-                  <div style={{ fontWeight: "bold", fontSize: "15px" }}>
-                    {profile.role === "seller" ? "Buyer Order Chat" : "Seller Order Chat"}
+                  <div style={{ fontWeight: "bold", fontSize: "15.5px" }}>
+                    Order Chat ({profile.role === "seller" ? "Buyer Orders" : "Seller Orders"})
                   </div>
-                  <div style={{ fontSize: "11.5px", opacity: 0.88 }}>
-                    Chat available only for placed hotel delivery orders
+                  <div style={{ fontSize: "11px", opacity: 0.9 }}>
+                    Available for placed hotel delivery orders
                   </div>
                 </div>
                 <button
@@ -6902,7 +7850,7 @@ export default function App() {
                     border: "none",
                     backgroundColor: "#ffffff",
                     color: theme.primaryDark,
-                    borderRadius: "6px",
+                    borderRadius: "7px",
                     padding: "4px 9px",
                     fontWeight: "bold",
                     cursor: "pointer",
@@ -6912,59 +7860,80 @@ export default function App() {
                 </button>
               </div>
 
-              <div style={{ padding: "14px" }}>
+              <div style={{ padding: "14px 16px" }}>
                 {chatThreads.length === 0 ? (
                   <div
                     style={{
-                      padding: "16px",
-                      borderRadius: "10px",
+                      padding: "18px",
+                      textAlign: "center",
                       backgroundColor: theme.pageBg,
+                      borderRadius: "10px",
                       border: `1px solid ${theme.border}`,
                       fontSize: "12.5px",
                       color: theme.muted,
-                      textAlign: "center",
                     }}
                   >
                     {profile.role === "buyer"
-                      ? "You haven't placed any orders yet. Place an order to chat with that seller."
-                      : "No buyer orders yet. Once a buyer orders from you, you can chat with them here."}
+                      ? "Place a hotel delivery order first to chat with that seller."
+                      : "Buyer order chats appear here once a buyer places an order for your item."}
                   </div>
                 ) : (
                   <>
-                    <div style={{ marginBottom: "10px" }}>
-                      <label
+                    <div
+                      style={{
+                        display: "flex",
+                        gap: "6px",
+                        flexWrap: "wrap",
+                        marginBottom: "10px",
+                      }}
+                    >
+                      {chatThreads.map((th) => {
+                        const isSel = activeThread?.key === th.key;
+                        return (
+                          <button
+                            key={th.key}
+                            type="button"
+                            onClick={() => setSelectedThreadKey(th.key)}
+                            style={{
+                              padding: "5px 10px",
+                              borderRadius: "8px",
+                              border: isSel
+                                ? `2px solid ${theme.primaryDark}`
+                                : `1px solid ${theme.border}`,
+                              backgroundColor: isSel ? theme.accentHover : theme.accentSoft,
+                              color: theme.primaryDark,
+                              fontWeight: "bold",
+                              fontSize: "11.5px",
+                              cursor: "pointer",
+                            }}
+                          >
+                            {th.peerName} • {th.itemTitle}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {activeThread && (
+                      <div
                         style={{
-                          display: "block",
-                          fontSize: "12px",
-                          fontWeight: "bold",
-                          color: theme.primaryDark,
-                          marginBottom: "4px",
-                        }}
-                      >
-                        Select Order Conversation ({chatThreads.length}):
-                      </label>
-                      <select
-                        value={activeThread?.key || ""}
-                        onChange={(e) => setSelectedThreadKey(e.target.value)}
-                        style={{
-                          ...compactInputStyle,
-                          width: "100%",
-                          borderColor: theme.border,
+                          fontSize: "11.5px",
                           backgroundColor: theme.pageBg,
+                          border: `1px solid ${theme.border}`,
+                          borderRadius: "8px",
+                          padding: "7px 10px",
+                          marginBottom: "10px",
                           color: theme.text,
                         }}
                       >
-                        {chatThreads.map((th) => (
-                          <option key={th.key} value={th.key}>
-                            {th.peerName} — {th.itemTitle} ({th.hotelName})
-                          </option>
-                        ))}
-                      </select>
-                    </div>
+                        Order: <strong>{activeThread.itemTitle}</strong> • Hotel:{" "}
+                        <strong>{activeThread.hotelName}</strong> • Status:{" "}
+                        <strong>{activeThread.status}</strong>
+                      </div>
+                    )}
 
                     <div
                       style={{
-                        maxHeight: "220px",
+                        maxHeight: "230px",
                         overflowY: "auto",
                         backgroundColor: theme.pageBg,
                         border: `1px solid ${theme.border}`,
@@ -6978,49 +7947,49 @@ export default function App() {
                     >
                       {activeThreadMessages.length === 0 ? (
                         <div style={{ fontSize: "12px", color: theme.muted, textAlign: "center" }}>
-                          Start chatting with <strong>{activeThread?.peerName}</strong> about{" "}
-                          <strong>{activeThread?.itemTitle}</strong>.
+                          No messages yet. Coordinate hotel arrival time or packaging details below.
                         </div>
                       ) : (
                         activeThreadMessages.map((m) => {
-                          const isMine =
-                            (profile.role === "seller" && m.sender_role === "seller") ||
-                            (profile.role !== "seller" && m.sender_role === "buyer");
+                          const mine = m.sender_role === profile.role;
                           return (
                             <div
                               key={m.id}
                               style={{
-                                alignSelf: isMine ? "flex-end" : "flex-start",
+                                alignSelf: mine ? "flex-end" : "flex-start",
                                 maxWidth: "82%",
-                                backgroundColor: isMine ? theme.primaryDark : "#ffffff",
-                                color: isMine ? "#ffffff" : theme.text,
-                                border: isMine ? "none" : `1px solid ${theme.border}`,
+                                backgroundColor: mine ? theme.primaryDark : "#ffffff",
+                                color: mine ? "#ffffff" : theme.text,
+                                border: `1px solid ${theme.border}`,
                                 borderRadius: "10px",
-                                padding: "8px 11px",
+                                padding: "7px 10px",
                                 fontSize: "12.5px",
                               }}
                             >
-                              <div style={{ fontSize: "10.5px", opacity: 0.78, marginBottom: "2px" }}>
-                                {isMine ? "You" : m.sender_name} • {m.time}
+                              <div style={{ fontSize: "10.5px", opacity: 0.8, marginBottom: "2px" }}>
+                                {m.sender_name} • {m.time}
                               </div>
-                              <div style={{ lineHeight: "1.45" }}>{m.text}</div>
+                              <div>{m.text}</div>
                             </div>
                           );
                         })
                       )}
                     </div>
 
-                    <form onSubmit={handleSendChatMessage} style={{ display: "flex", gap: "8px" }}>
+                    <form
+                      onSubmit={handleSendChatMessage}
+                      style={{ display: "flex", gap: "8px" }}
+                    >
                       <input
                         type="text"
-                        placeholder={`Message ${activeThread?.peerName || "order partner"}...`}
+                        placeholder="Write a message about this order..."
                         value={chatDraft}
                         onChange={(e) => setChatDraft(e.target.value)}
                         style={{
                           ...compactInputStyle,
                           flex: 1,
                           borderColor: theme.border,
-                          backgroundColor: theme.pageBg,
+                          backgroundColor: "#ffffff",
                           color: theme.text,
                         }}
                       />
@@ -7054,40 +8023,40 @@ export default function App() {
 
 const inputStyle: React.CSSProperties = {
   padding: "10px 12px",
-  borderRadius: "8px",
+  borderRadius: "9px",
   border: "1px solid #7dd3fc",
-  backgroundColor: "#f0f9ff",
-  color: "#0c3b57",
   fontSize: "14px",
+  backgroundColor: "#f8fcff",
+  color: "#0c3b57",
 };
 
 const compactInputStyle: React.CSSProperties = {
   padding: "8px 10px",
   borderRadius: "8px",
-  border: "1px solid #cbd5e1",
-  backgroundColor: "#f8fafc",
-  color: "#0f172a",
+  border: "1px solid #7dd3fc",
   fontSize: "12.5px",
+  backgroundColor: "#f8fcff",
+  color: "#0c3b57",
+};
+
+const socialBtnStyle: React.CSSProperties = {
+  padding: "9px 8px",
+  borderRadius: "9px",
+  border: "1px solid #7dd3fc",
+  backgroundColor: "#f0f9ff",
+  color: "#0f5278",
+  fontWeight: "bold",
+  fontSize: "12.5px",
+  cursor: "pointer",
 };
 
 const miniActionBtnStyle: React.CSSProperties = {
   padding: "4px 7px",
   borderRadius: "6px",
-  border: "1px solid #cbd5e1",
-  backgroundColor: "#f1f5f9",
-  color: "#0f172a",
-  fontWeight: "bold",
-  fontSize: "10.5px",
-  cursor: "pointer",
-};
-
-const socialBtnStyle: React.CSSProperties = {
-  padding: "9px 6px",
-  borderRadius: "8px",
-  border: "1px solid #bae6fd",
+  border: "1px solid #7dd3fc",
   backgroundColor: "#e0f2fe",
   color: "#0f5278",
   fontWeight: "bold",
-  fontSize: "13px",
+  fontSize: "10.5px",
   cursor: "pointer",
 };
