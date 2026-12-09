@@ -2,19 +2,31 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "./supabaseClient";
 
-const CATEGORIES = [
-  "Dry Foods & Nuts",
-  "Preserved Delicacies",
-  "Apparel & Textiles",
-  "Keepsakes & Memory Items",
-  "Eco-Friendly Jewelry",
-  "Ceylon Spices",
-  "Ceylon Tea",
-  "Traditional Crafts",
-  "Art & Photography",
-  "Ayurveda & Beauty",
-  "Curated Gift Boxes",
+interface CategoryDef {
+  name: string;
+  examples: string;
+}
+
+const MAIN_10_CATEGORIES: CategoryDef[] = [
+  { name: "Dry Foods", examples: "Dry fruits, cashews, nuts..." },
+  { name: "Preserved Foods", examples: "Achcharu, jam, chutney..." },
+  { name: "Clothes & Textiles", examples: "Batik, handloom, wool..." },
+  { name: "Memory Items", examples: "Coconut shell key tags, wooden items..." },
+  { name: "Natural Jewelry", examples: "Wood, coconut shell & nature-crafted jewelry..." },
+  { name: "Ceylon Spices", examples: "Pepper, cinnamon, cardamom, cloves..." },
+  { name: "Ceylon Tea", examples: "Pure Ceylon black, green & herbal tea..." },
+  { name: "Traditional Crafts", examples: "Wooden masks, වේ වැල් කූඩ, තලකොළ පෙට්ටි..." },
+  { name: "Photos & Paintings", examples: "Sri Lankan paintings, fine art & photography..." },
+  { name: "Ayurveda & Herbal Care", examples: "Herbal oils, balms & natural wellness..." },
 ];
+
+const GIFT_BOX_CATEGORY: CategoryDef = {
+  name: "Curated Gift Boxes",
+  examples: "Bundles combining items from 1 or multiple categories above",
+};
+
+const ALL_CATEGORIES: CategoryDef[] = [...MAIN_10_CATEGORIES, GIFT_BOX_CATEGORY];
+const CATEGORIES: string[] = ALL_CATEGORIES.map((c) => c.name);
 
 const OFF_PLATFORM_NOTICE =
   "Important Notice: CeylonMemo does not take any responsibility or liability for transactions, payments, or deliveries conducted outside the CeylonMemo platform.";
@@ -130,6 +142,19 @@ const ANIMATION_STYLES = `
     font-weight: bold;
     padding: 2px 8px;
     border-radius: 999px;
+  }
+  .cm-rating-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    background-color: #fef9c3;
+    border: 1px solid #fde047;
+    color: #854d0e;
+    font-size: 10.5px;
+    font-weight: bold;
+    padding: 2px 7px;
+    border-radius: 999px;
+    cursor: pointer;
   }
   .cm-card {
     transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
@@ -326,6 +351,19 @@ interface SubscriptionRequest {
   created_at: string;
 }
 
+interface ProductReview {
+  id: string;
+  souvenir_id: string;
+  order_id: string;
+  buyer_id: string;
+  buyer_name: string;
+  rating: number; // 1 to 5
+  comment: string;
+  image_urls: string[];
+  video_url: string;
+  created_at: string;
+}
+
 interface Profile {
   id: string;
   role: "buyer" | "seller" | "admin";
@@ -424,6 +462,7 @@ const ADMIN_THEME: RoleTheme = {
 };
 
 const SUB_REQUESTS_STORAGE_KEY = "ceylonmemo_subscription_requests_v1";
+const REVIEWS_STORAGE_KEY = "ceylonmemo_product_reviews_v1";
 
 function getPlanById(tier?: SubscriptionTierId | null): SubscriptionPlan | null {
   if (!tier) return null;
@@ -482,9 +521,34 @@ function writeLocalRequests(list: SubscriptionRequest[]) {
   }
 }
 
+function readLocalReviews(): ProductReview[] {
+  try {
+    const raw = localStorage.getItem(REVIEWS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalReviews(list: ProductReview[]) {
+  try {
+    localStorage.setItem(REVIEWS_STORAGE_KEY, JSON.stringify(list));
+  } catch {
+    // Ignore storage error
+  }
+}
+
+function renderStarsString(rating: number): string {
+  const rounded = Math.max(0, Math.min(5, Math.round(rating)));
+  return "★".repeat(rounded) + "☆".repeat(5 - rounded);
+}
+
 export default function App() {
   const [souvenirs, setSouvenirs] = useState<Souvenir[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
+  const [reviews, setReviews] = useState<ProductReview[]>([]);
   const [subscriptionRequests, setSubscriptionRequests] = useState<SubscriptionRequest[]>([]);
   const [landingCategory, setLandingCategory] = useState<string>("All");
   const [selectedCategory, setSelectedCategory] = useState<string>("All");
@@ -493,6 +557,16 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [dataNotice, setDataNotice] = useState<string>("");
   const containerRef = useRef<HTMLDivElement | null>(null);
+
+  // Buyer Review Submission & Reviews Viewer States
+  const [reviewingOrder, setReviewingOrder] = useState<Order | null>(null);
+  const [reviewRating, setReviewRating] = useState<number>(5);
+  const [reviewComment, setReviewComment] = useState<string>("");
+  const [reviewImageFiles, setReviewImageFiles] = useState<FileList | null>(null);
+  const [reviewVideoFile, setReviewVideoFile] = useState<File | null>(null);
+  const [submittingReview, setSubmittingReview] = useState<boolean>(false);
+  const [reviewStatusMsg, setReviewStatusMsg] = useState<string>("");
+  const [viewingReviewsItem, setViewingReviewsItem] = useState<Souvenir | null>(null);
 
   // Seller Subscription & Payment States
   const [billingCycle, setBillingCycle] = useState<"monthly" | "annual">("monthly");
@@ -555,6 +629,11 @@ export default function App() {
   // Seller Product Form States
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState(CATEGORIES[0]);
+  const [giftBoxIncludedCats, setGiftBoxIncludedCats] = useState<string[]>([
+    "Ceylon Tea",
+    "Ceylon Spices",
+  ]);
+  const [giftBoxContentsList, setGiftBoxContentsList] = useState("");
   const [price, setPrice] = useState("");
   const [stockQty, setStockQty] = useState("5");
   const [artisanName, setArtisanName] = useState("");
@@ -576,6 +655,164 @@ export default function App() {
   const [deliveryNotes, setDeliveryNotes] = useState("");
   const [orderStatusMsg, setOrderStatusMsg] = useState("");
   const [submittingOrder, setSubmittingOrder] = useState(false);
+
+  // Rating statistics map per souvenir_id
+  const ratingStatsMap = useMemo(() => {
+    const grouped: Record<string, { sum: number; count: number; items: ProductReview[] }> = {};
+    for (const r of reviews) {
+      if (!r.souvenir_id) continue;
+      if (!grouped[r.souvenir_id]) {
+        grouped[r.souvenir_id] = { sum: 0, count: 0, items: [] };
+      }
+      grouped[r.souvenir_id].sum += Number(r.rating) || 0;
+      grouped[r.souvenir_id].count += 1;
+      grouped[r.souvenir_id].items.push(r);
+    }
+
+    const result: Record<string, { avg: number; count: number; items: ProductReview[] }> = {};
+    for (const key of Object.keys(grouped)) {
+      const g = grouped[key];
+      result[key] = {
+        avg: g.count > 0 ? Number((g.sum / g.count).toFixed(1)) : 0,
+        count: g.count,
+        items: g.items,
+      };
+    }
+    return result;
+  }, [reviews]);
+
+  function getSouvenirIdForOrder(ord: Order): string | null {
+    if (ord.souvenir_id) return ord.souvenir_id;
+    const matched = souvenirs.find(
+      (s) => s.title.toLowerCase() === ord.item_title.toLowerCase()
+    );
+    return matched ? matched.id : null;
+  }
+
+  function openReviewModalForOrder(ord: Order) {
+    const existing = reviews.find(
+      (r) =>
+        r.order_id === ord.id &&
+        (!session?.user?.id || r.buyer_id === session.user.id)
+    );
+    setReviewingOrder(ord);
+    setReviewRating(existing ? existing.rating : 5);
+    setReviewComment(existing ? existing.comment : "");
+    setReviewImageFiles(null);
+    setReviewVideoFile(null);
+    setReviewStatusMsg("");
+  }
+
+  async function handleSubmitProductReview(e: React.FormEvent) {
+    e.preventDefault();
+    if (!session?.user || !profile || !reviewingOrder) return;
+
+    const targetSouvenirId = getSouvenirIdForOrder(reviewingOrder);
+    if (!targetSouvenirId) {
+      setReviewStatusMsg("Could not link this order to a product listing.");
+      return;
+    }
+
+    if (reviewRating < 1 || reviewRating > 5) {
+      setReviewStatusMsg("Please select a star rating between 1 and 5.");
+      return;
+    }
+
+    setSubmittingReview(true);
+    setReviewStatusMsg("Uploading media and saving review...");
+
+    try {
+      const existing = reviews.find(
+        (r) => r.order_id === reviewingOrder.id && r.buyer_id === session.user.id
+      );
+
+      let finalImageUrls: string[] = existing?.image_urls ? [...existing.image_urls] : [];
+      if (reviewImageFiles && reviewImageFiles.length > 0) {
+        const uploadedImgs: string[] = [];
+        for (let i = 0; i < Math.min(reviewImageFiles.length, 3); i++) {
+          const url = await uploadMediaFile(reviewImageFiles[i], `rev_img_${i + 1}`);
+          uploadedImgs.push(url);
+        }
+        finalImageUrls = uploadedImgs;
+      }
+
+      let finalVideoUrl = existing?.video_url || "";
+      if (reviewVideoFile) {
+        finalVideoUrl = await uploadMediaFile(reviewVideoFile, "rev_vid");
+      }
+
+      const buyerLabel =
+        profile.full_name || reviewingOrder.tourist_name || "Verified Buyer";
+
+      const reviewRecord: ProductReview = {
+        id: existing ? existing.id : `rev_${Date.now()}`,
+        souvenir_id: targetSouvenirId,
+        order_id: reviewingOrder.id,
+        buyer_id: session.user.id,
+        buyer_name: buyerLabel,
+        rating: reviewRating,
+        comment: reviewComment.trim(),
+        image_urls: finalImageUrls,
+        video_url: finalVideoUrl,
+        created_at: new Date().toISOString(),
+      };
+
+      let dbSaved = false;
+      if (existing && !existing.id.startsWith("rev_")) {
+        const { error } = await supabase
+          .from("product_reviews")
+          .update({
+            rating: reviewRecord.rating,
+            comment: reviewRecord.comment,
+            image_urls: reviewRecord.image_urls,
+            video_url: reviewRecord.video_url,
+          })
+          .eq("id", existing.id);
+        if (!error) dbSaved = true;
+      } else {
+        const { error } = await supabase.from("product_reviews").insert([
+          {
+            souvenir_id: reviewRecord.souvenir_id,
+            order_id: reviewRecord.order_id,
+            buyer_id: reviewRecord.buyer_id,
+            buyer_name: reviewRecord.buyer_name,
+            rating: reviewRecord.rating,
+            comment: reviewRecord.comment,
+            image_urls: reviewRecord.image_urls,
+            video_url: reviewRecord.video_url,
+          },
+        ]);
+        if (!error) dbSaved = true;
+      }
+
+      if (dbSaved) {
+        await loadProductReviews();
+      } else {
+        const currentLocal = readLocalReviews().filter(
+          (r) => !(r.order_id === reviewingOrder.id && r.buyer_id === session.user.id)
+        );
+        const updatedLocal = [reviewRecord, ...currentLocal];
+        writeLocalReviews(updatedLocal);
+        setReviews(updatedLocal);
+      }
+
+      setReviewStatusMsg("Thank you! Your rating and review are now live on the product card.");
+      setTimeout(() => {
+        setReviewingOrder(null);
+      }, 900);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to save review";
+      setReviewStatusMsg("Error: " + msg);
+    } finally {
+      setSubmittingReview(false);
+    }
+  }
+
+  function toggleGiftBoxCategoryTag(catName: string) {
+    setGiftBoxIncludedCats((prev) =>
+      prev.includes(catName) ? prev.filter((c) => c !== catName) : [...prev, catName]
+    );
+  }
 
   function hydrateProfileForm(p: Profile) {
     setEditFullName(p.full_name || "");
@@ -750,6 +987,25 @@ export default function App() {
     setExpandedCategories((prev) => ({ ...prev, [cat]: !prev[cat] }));
   }
 
+  async function loadProductReviews() {
+    try {
+      const { data, error } = await supabase
+        .from("product_reviews")
+        .select("*")
+        .order("created_at", { ascending: false });
+
+      if (!error && data) {
+        const dbList = data as ProductReview[];
+        setReviews(dbList);
+        writeLocalReviews(dbList);
+        return;
+      }
+    } catch {
+      // Fallback to localStorage if table not created yet
+    }
+    setReviews(readLocalReviews());
+  }
+
   async function loadSubscriptionRequests() {
     try {
       const { data, error } = await supabase
@@ -832,7 +1088,6 @@ export default function App() {
         created_at: new Date().toISOString(),
       };
 
-      // Try inserting into Supabase table if available
       const { error: reqErr } = await supabase.from("subscription_requests").insert([
         {
           seller_id: newReq.seller_id,
@@ -858,7 +1113,6 @@ export default function App() {
         await loadSubscriptionRequests();
       }
 
-      // Update profile subscription state
       const profilePatch = {
         subscription_tier: checkoutPlan.id,
         subscription_billing: billingCycle,
@@ -886,7 +1140,6 @@ export default function App() {
     req: SubscriptionRequest,
     decision: "approved" | "rejected"
   ) {
-    // Update request in DB or localStorage
     const { error } = await supabase
       .from("subscription_requests")
       .update({ status: decision })
@@ -902,7 +1155,6 @@ export default function App() {
       await loadSubscriptionRequests();
     }
 
-    // Update Seller's profile status
     await supabase
       .from("profiles")
       .update({
@@ -913,7 +1165,6 @@ export default function App() {
       .eq("id", req.seller_id);
   }
 
-  // Order-linked chat threads:
   const chatThreads = useMemo(() => {
     if (!session?.user || !profile) return [];
 
@@ -1014,7 +1265,6 @@ export default function App() {
     return map;
   }, [orders]);
 
-  // Buyer notifications ONLY for orders placed by the logged-in buyer
   const buyerOrderNotifications = useMemo(() => {
     if (!session?.user) return [];
     const mine = orders.filter((o) => o.buyer_id === session.user.id);
@@ -1336,6 +1586,7 @@ export default function App() {
   useEffect(() => {
     loadSouvenirs();
     loadOrders();
+    loadProductReviews();
     loadSubscriptionRequests();
 
     supabase.auth
@@ -1358,6 +1609,7 @@ export default function App() {
         syncUserProfile(nextSession);
         loadSouvenirs();
         loadOrders();
+        loadProductReviews();
         loadSubscriptionRequests();
       } else {
         setProfile(null);
@@ -1585,6 +1837,8 @@ export default function App() {
     setShowChatDrawer(false);
     setShowChangePlanModal(false);
     setCheckoutPlan(null);
+    setReviewingOrder(null);
+    setViewingReviewsItem(null);
   }
 
   async function handleAddSouvenir(e: React.FormEvent) {
@@ -1622,6 +1876,11 @@ export default function App() {
       return;
     }
 
+    if (category === "Curated Gift Boxes" && giftBoxIncludedCats.length === 0) {
+      setStatusMsg("Please select at least 1 category included in this Curated Gift Box.");
+      return;
+    }
+
     setUploading(true);
     setStatusMsg("Uploading media and saving listing...");
 
@@ -1639,6 +1898,20 @@ export default function App() {
         uploadedVideoUrl = await uploadMediaFile(videoFile, "vid");
       }
 
+      let finalDescription = description.trim();
+      if (category === "Curated Gift Boxes") {
+        const bundleLines: string[] = [
+          `[Gift Box Categories: ${giftBoxIncludedCats.join(", ")}]`,
+        ];
+        if (giftBoxContentsList.trim()) {
+          bundleLines.push(`Items inside: ${giftBoxContentsList.trim()}`);
+        }
+        if (finalDescription) {
+          bundleLines.push(finalDescription);
+        }
+        finalDescription = bundleLines.join(" • ");
+      }
+
       const { error } = await supabase.from("souvenirs").insert([
         {
           seller_id: session.user.id,
@@ -1648,7 +1921,7 @@ export default function App() {
           stock_qty: numericStock,
           artisan_name: finalShopName,
           origin_city: originCity.trim(),
-          description: description.trim(),
+          description: finalDescription,
           image_urls: uploadedImageUrls,
           video_url: uploadedVideoUrl,
           hotel_delivery: hotelDelivery,
@@ -1663,6 +1936,7 @@ export default function App() {
         setPrice("");
         setStockQty("5");
         setDescription("");
+        setGiftBoxContentsList("");
         setImageFiles(null);
         setVideoFile(null);
         setStatusMsg(`Product listed under ${activePlan.name}! (${activePlan.approvalSla})`);
@@ -1735,7 +2009,7 @@ export default function App() {
         }`;
         setSelectedThreadKey(threadKey);
         setOrderStatusMsg(
-          `Hotel delivery order placed for ${hotelName.trim()}! You can now chat with ${orderingItem.artisan_name}.`
+          `Hotel delivery order placed for ${hotelName.trim()}! You can now chat or write a review in My Orders.`
         );
         setHotelName("");
         setRoomNumber("");
@@ -1757,6 +2031,440 @@ export default function App() {
     if (!error) {
       loadOrders();
     }
+  }
+
+  // Shared Star Rating Badge displayed on every Product Card
+  function renderProductRatingBadge(item: Souvenir) {
+    const stat = ratingStatsMap[item.id];
+    const hasReviews = stat && stat.count > 0;
+    return (
+      <button
+        type="button"
+        className="cm-rating-pill"
+        onClick={() => setViewingReviewsItem(item)}
+        title="Click to view buyer star ratings, photos & videos"
+      >
+        <span style={{ color: "#eab308" }}>{hasReviews ? "★" : "☆"}</span>
+        <span>
+          {hasReviews
+            ? `${stat.avg.toFixed(1)} (${stat.count})`
+            : "New (0)"}
+        </span>
+      </button>
+    );
+  }
+
+  // Modal showing all buyer reviews (stars, text, photos, video) for a clicked product
+  function renderReviewsViewerModal() {
+    if (!viewingReviewsItem) return null;
+    const stat = ratingStatsMap[viewingReviewsItem.id];
+    const itemReviews = stat?.items || [];
+
+    return (
+      <div
+        style={{
+          position: "fixed",
+          inset: 0,
+          backgroundColor: "rgba(15, 23, 42, 0.65)",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          padding: "16px",
+          zIndex: 85,
+          overflowY: "auto",
+        }}
+      >
+        <div
+          className="cm-modal-pop"
+          style={{
+            width: "100%",
+            maxWidth: "540px",
+            backgroundColor: "#ffffff",
+            borderRadius: "16px",
+            border: "2px solid #fde047",
+            overflow: "hidden",
+            boxShadow: "0 20px 45px rgba(0,0,0,0.3)",
+            margin: "auto",
+          }}
+        >
+          <div
+            style={{
+              backgroundColor: "#0f5278",
+              color: "#ffffff",
+              padding: "14px 18px",
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              gap: "10px",
+            }}
+          >
+            <div>
+              <div style={{ fontWeight: "bold", fontSize: "15.5px" }}>
+                Buyer Ratings &amp; Reviews — {viewingReviewsItem.title}
+              </div>
+              <div style={{ fontSize: "12px", color: "#fde047", marginTop: "2px" }}>
+                {stat && stat.count > 0
+                  ? `${renderStarsString(stat.avg)}  ${stat.avg.toFixed(1)} out of 5 (${
+                      stat.count
+                    } verified ${stat.count === 1 ? "review" : "reviews"})`
+                  : "No buyer reviews yet"}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setViewingReviewsItem(null)}
+              style={{
+                border: "none",
+                backgroundColor: "#ffffff",
+                color: "#0f5278",
+                borderRadius: "7px",
+                padding: "4px 9px",
+                fontWeight: "bold",
+                cursor: "pointer",
+              }}
+            >
+              ✕
+            </button>
+          </div>
+
+          <div
+            style={{
+              padding: "16px",
+              maxHeight: "72vh",
+              overflowY: "auto",
+              display: "flex",
+              flexDirection: "column",
+              gap: "12px",
+            }}
+          >
+            {itemReviews.length === 0 ? (
+              <div
+                style={{
+                  textAlign: "center",
+                  padding: "22px 14px",
+                  backgroundColor: "#f8fafc",
+                  borderRadius: "10px",
+                  border: "1px dashed #cbd5e1",
+                  fontSize: "13px",
+                  color: "#475569",
+                }}
+              >
+                No reviews have been posted for this item yet. Buyers who order this item can
+                submit star ratings, photos, and videos from their <strong>My Orders</strong> list.
+              </div>
+            ) : (
+              itemReviews.map((rev) => (
+                <div
+                  key={rev.id}
+                  style={{
+                    backgroundColor: "#fefce8",
+                    border: "1px solid #fde047",
+                    borderRadius: "12px",
+                    padding: "12px",
+                  }}
+                >
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      flexWrap: "wrap",
+                      gap: "6px",
+                      marginBottom: "6px",
+                    }}
+                  >
+                    <div>
+                      <strong style={{ fontSize: "13px", color: "#0f5278" }}>
+                        {rev.buyer_name}
+                      </strong>{" "}
+                      <span className="cm-verified-badge" style={{ marginLeft: "4px" }}>
+                        Verified Order
+                      </span>
+                    </div>
+                    <div style={{ color: "#eab308", fontSize: "14px", fontWeight: "bold" }}>
+                      {renderStarsString(rev.rating)}{" "}
+                      <span style={{ color: "#713f12", fontSize: "12px" }}>
+                        ({rev.rating}/5)
+                      </span>
+                    </div>
+                  </div>
+
+                  {rev.comment && (
+                    <p
+                      style={{
+                        margin: "0 0 8px",
+                        fontSize: "13px",
+                        lineHeight: "1.5",
+                        color: "#1e293b",
+                      }}
+                    >
+                      {rev.comment}
+                    </p>
+                  )}
+
+                  {rev.image_urls && rev.image_urls.length > 0 && (
+                    <div
+                      style={{
+                        display: "flex",
+                        gap: "8px",
+                        flexWrap: "wrap",
+                        marginBottom: rev.video_url ? "8px" : 0,
+                      }}
+                    >
+                      {rev.image_urls.map((imgUrl, i) => (
+                        <a key={i} href={imgUrl} target="_blank" rel="noreferrer">
+                          <img
+                            src={imgUrl}
+                            alt={`Review ${i + 1}`}
+                            style={{
+                              width: "84px",
+                              height: "84px",
+                              objectFit: "cover",
+                              borderRadius: "8px",
+                              border: "1px solid #eab308",
+                            }}
+                          />
+                        </a>
+                      ))}
+                    </div>
+                  )}
+
+                  {rev.video_url && (
+                    <video
+                      src={rev.video_url}
+                      controls
+                      style={{
+                        width: "100%",
+                        maxHeight: "200px",
+                        borderRadius: "8px",
+                        backgroundColor: "#000000",
+                        marginTop: "4px",
+                      }}
+                    />
+                  )}
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Modal for Buyer to submit Star Rating + Photo + Video + Text Review for an Order
+  function renderWriteReviewModal() {
+    if (!reviewingOrder) return null;
+
+    return (
+      <div
+        style={{
+          position: "fixed",
+          inset: 0,
+          backgroundColor: "rgba(15, 23, 42, 0.65)",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          padding: "16px",
+          zIndex: 85,
+          overflowY: "auto",
+        }}
+      >
+        <div
+          className="cm-modal-pop"
+          style={{
+            width: "100%",
+            maxWidth: "470px",
+            backgroundColor: "#ffffff",
+            borderRadius: "16px",
+            border: `2px solid ${BUYER_THEME.primaryDark}`,
+            overflow: "hidden",
+            boxShadow: "0 20px 45px rgba(0,0,0,0.3)",
+            margin: "auto",
+          }}
+        >
+          <div
+            style={{
+              backgroundColor: BUYER_THEME.primaryDark,
+              color: "#ffffff",
+              padding: "14px 18px",
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+            }}
+          >
+            <div>
+              <div style={{ fontWeight: "bold", fontSize: "15.5px" }}>
+                Rate &amp; Review Your Order
+              </div>
+              <div style={{ fontSize: "12px", opacity: 0.9 }}>
+                {reviewingOrder.item_title} • Seller: {reviewingOrder.artisan_name}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setReviewingOrder(null)}
+              style={{
+                border: "none",
+                backgroundColor: "#ffffff",
+                color: BUYER_THEME.primaryDark,
+                borderRadius: "7px",
+                padding: "4px 9px",
+                fontWeight: "bold",
+                cursor: "pointer",
+              }}
+            >
+              ✕
+            </button>
+          </div>
+
+          <form
+            onSubmit={handleSubmitProductReview}
+            style={{
+              padding: "16px 18px",
+              display: "flex",
+              flexDirection: "column",
+              gap: "11px",
+            }}
+          >
+            <div>
+              <div
+                style={{
+                  fontSize: "12.5px",
+                  fontWeight: "bold",
+                  color: BUYER_THEME.primaryDark,
+                  marginBottom: "6px",
+                }}
+              >
+                Select Star Rating:
+              </div>
+              <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
+                {[1, 2, 3, 4, 5].map((star) => (
+                  <button
+                    key={star}
+                    type="button"
+                    onClick={() => setReviewRating(star)}
+                    style={{
+                      fontSize: "24px",
+                      lineHeight: 1,
+                      padding: "6px 10px",
+                      borderRadius: "8px",
+                      border:
+                        reviewRating >= star
+                          ? "2px solid #eab308"
+                          : "1px solid #cbd5e1",
+                      backgroundColor: reviewRating >= star ? "#fef9c3" : "#f8fafc",
+                      color: reviewRating >= star ? "#eab308" : "#94a3b8",
+                      cursor: "pointer",
+                    }}
+                  >
+                    ★
+                  </button>
+                ))}
+                <span
+                  style={{
+                    marginLeft: "6px",
+                    fontSize: "13px",
+                    fontWeight: "bold",
+                    color: "#854d0e",
+                  }}
+                >
+                  {reviewRating} / 5
+                </span>
+              </div>
+            </div>
+
+            <div>
+              <label
+                style={{
+                  display: "block",
+                  fontSize: "12px",
+                  fontWeight: "bold",
+                  color: BUYER_THEME.primaryDark,
+                  marginBottom: "4px",
+                }}
+              >
+                Write Your Review:
+              </label>
+              <textarea
+                rows={3}
+                placeholder="Share your experience with the product quality, packaging, and hotel delivery..."
+                value={reviewComment}
+                onChange={(e) => setReviewComment(e.target.value)}
+                style={{
+                  ...compactInputStyle,
+                  width: "100%",
+                  boxSizing: "border-box",
+                  borderColor: BUYER_THEME.border,
+                  backgroundColor: BUYER_THEME.pageBg,
+                  color: BUYER_THEME.text,
+                }}
+              />
+            </div>
+
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "1fr 1fr",
+                gap: "10px",
+                fontSize: "12px",
+              }}
+            >
+              <label style={{ fontWeight: "bold", color: BUYER_THEME.primaryDark }}>
+                Add Photos (up to 3):
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  onChange={(e) => setReviewImageFiles(e.target.files)}
+                  style={{ display: "block", marginTop: "4px", fontSize: "11px" }}
+                />
+              </label>
+
+              <label style={{ fontWeight: "bold", color: BUYER_THEME.primaryDark }}>
+                Add Video (optional):
+                <input
+                  type="file"
+                  accept="video/*"
+                  onChange={(e) => setReviewVideoFile(e.target.files?.[0] || null)}
+                  style={{ display: "block", marginTop: "4px", fontSize: "11px" }}
+                />
+              </label>
+            </div>
+
+            <button
+              type="submit"
+              className="cm-btn"
+              disabled={submittingReview}
+              style={{
+                padding: "10px",
+                borderRadius: "9px",
+                border: "none",
+                backgroundColor: BUYER_THEME.primaryDark,
+                color: "#ffffff",
+                fontWeight: "bold",
+                fontSize: "13px",
+                cursor: "pointer",
+              }}
+            >
+              {submittingReview ? "Uploading Review..." : "Submit Star Rating & Review"}
+            </button>
+
+            {reviewStatusMsg && (
+              <p
+                style={{
+                  margin: 0,
+                  fontSize: "12.5px",
+                  fontWeight: "bold",
+                  color: reviewStatusMsg.startsWith("Error") ? "#991b1b" : "#15803d",
+                }}
+              >
+                {reviewStatusMsg}
+              </p>
+            )}
+          </form>
+        </div>
+      </div>
+    );
   }
 
   // Helper to render the 4 subscription cards + Payment Checkout Modal
@@ -1992,7 +2700,6 @@ export default function App() {
     );
   }
 
-  // Payment Modal (Bank Transfer Slip Upload OR Visa/MasterCard Gateway)
   function renderPlanPaymentModal() {
     if (!checkoutPlan) return null;
     const totalDue = getPlanAmount(checkoutPlan, billingCycle);
@@ -2276,6 +2983,7 @@ export default function App() {
       landingCategory === "All"
         ? allVerifiedTreasures
         : allVerifiedTreasures.filter((s) => s.category === landingCategory);
+    const activeLandingCatObj = ALL_CATEGORIES.find((c) => c.name === landingCategory);
 
     return (
       <div
@@ -2460,14 +3168,21 @@ export default function App() {
                 alignItems: "center",
                 flexWrap: "wrap",
                 gap: "8px",
-                marginBottom: "10px",
+                marginBottom: "8px",
               }}
             >
-              <h3 style={{ margin: 0, color: "#0f5278", fontSize: "17px" }}>
-                {landingCategory === "All"
-                  ? "Browse Sri Lankan Treasures"
-                  : landingCategory}
-              </h3>
+              <div>
+                <h3 style={{ margin: 0, color: "#0f5278", fontSize: "17px" }}>
+                  {landingCategory === "All"
+                    ? "Browse Sri Lankan Treasures (10 Categories + Curated Gift Boxes)"
+                    : landingCategory}
+                </h3>
+                {activeLandingCatObj && (
+                  <div style={{ fontSize: "12px", color: "#0284c7", marginTop: "2px" }}>
+                    {activeLandingCatObj.examples}
+                  </div>
+                )}
+              </div>
               <span
                 style={{
                   backgroundColor: "#fef9c3",
@@ -2509,26 +3224,36 @@ export default function App() {
               >
                 All
               </button>
-              {CATEGORIES.map((cat) => {
-                const active = landingCategory === cat;
+              {ALL_CATEGORIES.map((catObj) => {
+                const active = landingCategory === catObj.name;
+                const isGiftBox = catObj.name === GIFT_BOX_CATEGORY.name;
                 return (
                   <button
-                    key={cat}
+                    key={catObj.name}
                     type="button"
                     className="cm-pill"
-                    onClick={() => setLandingCategory(cat)}
+                    onClick={() => setLandingCategory(catObj.name)}
+                    title={catObj.examples}
                     style={{
                       padding: "5px 12px",
                       borderRadius: "999px",
-                      border: active ? "2px solid #0f5278" : "1px solid #7dd3fc",
-                      backgroundColor: active ? "#fef08a" : "#e0f2fe",
-                      color: "#0f5278",
+                      border: active
+                        ? "2px solid #0f5278"
+                        : isGiftBox
+                        ? "1px solid #eab308"
+                        : "1px solid #7dd3fc",
+                      backgroundColor: active
+                        ? "#fef08a"
+                        : isGiftBox
+                        ? "#fef9c3"
+                        : "#e0f2fe",
+                      color: isGiftBox ? "#713f12" : "#0f5278",
                       fontWeight: "bold",
                       fontSize: "12px",
                       cursor: "pointer",
                     }}
                   >
-                    {cat}
+                    {catObj.name}
                   </button>
                 );
               })}
@@ -2608,6 +3333,8 @@ export default function App() {
                               justifyContent: "center",
                               fontSize: "11px",
                               fontWeight: "bold",
+                              textAlign: "center",
+                              padding: "6px",
                             }}
                           >
                             {item.category}
@@ -2656,11 +3383,21 @@ export default function App() {
                         {item.origin_city ? ` • ${item.origin_city}` : ""}
                       </div>
 
-                      <div style={{ marginBottom: "7px" }}>
+                      <div
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          gap: "4px",
+                          flexWrap: "wrap",
+                          marginBottom: "7px",
+                        }}
+                      >
                         <span className="cm-verified-badge">
                           <span className="cm-pulse-dot" />
                           Verified
                         </span>
+                        {renderProductRatingBadge(item)}
                       </div>
                     </div>
 
@@ -2764,11 +3501,11 @@ export default function App() {
                 }}
               >
                 <div style={{ fontWeight: "bold", color: "#0284c7", marginBottom: "6px" }}>
-                  3. Live Delivery Tracking
+                  3. Live Delivery &amp; Photo Reviews
                 </div>
                 <p style={{ margin: 0, fontSize: "13.5px", lineHeight: "1.5", color: "#334155" }}>
-                  Track your order from artisan confirmation to hotel reception delivery right inside
-                  your dashboard.
+                  Track your hotel delivery and share star ratings, photos, and videos after
+                  receiving your order.
                 </p>
               </div>
             </div>
@@ -2969,6 +3706,8 @@ export default function App() {
             © {new Date().getFullYear()} CeylonMemo. All rights reserved.
           </div>
         </footer>
+
+        {renderReviewsViewerModal()}
 
         {showAuthModal && (
           <div
@@ -3698,11 +4437,11 @@ export default function App() {
     });
   }
 
-  const categorySections = CATEGORIES.map((cat) => {
+  const categorySections = ALL_CATEGORIES.map((catObj) => {
     const items = sortByBestSelling(
-      searchedVerifiedSouvenirs.filter((s) => s.category === cat)
+      searchedVerifiedSouvenirs.filter((s) => s.category === catObj.name)
     );
-    return { category: cat, items };
+    return { category: catObj.name, examples: catObj.examples, items };
   }).filter((group) =>
     selectedCategory === "All" ? group.items.length > 0 : group.category === selectedCategory
   );
@@ -3710,7 +4449,7 @@ export default function App() {
   const popularGiftBoxes = sortByBestSelling(
     searchedVerifiedSouvenirs.filter(
       (s) =>
-        s.category === "Curated Gift Boxes" ||
+        s.category === GIFT_BOX_CATEGORY.name ||
         s.title.toLowerCase().includes("gift box") ||
         s.description.toLowerCase().includes("gift box")
     )
@@ -3745,6 +4484,8 @@ export default function App() {
   const previewAvatar = avatarFile
     ? URL.createObjectURL(avatarFile)
     : editAvatarUrl.trim() || profile.avatar_url || "";
+
+  const currentSellerCatDef = ALL_CATEGORIES.find((c) => c.name === category);
 
   function renderCompactBuyerCard(item: Souvenir) {
     const soldCount = salesCountMap[item.id] || 0;
@@ -3795,6 +4536,8 @@ export default function App() {
                   justifyContent: "center",
                   fontSize: "11px",
                   fontWeight: "bold",
+                  textAlign: "center",
+                  padding: "6px",
                 }}
               >
                 {item.category}
@@ -3817,6 +4560,26 @@ export default function App() {
           >
             {item.title}
           </div>
+
+          {item.category === GIFT_BOX_CATEGORY.name && item.description && (
+            <div
+              style={{
+                fontSize: "10.5px",
+                color: "#713f12",
+                backgroundColor: "#fef9c3",
+                border: "1px solid #fde047",
+                borderRadius: "6px",
+                padding: "3px 6px",
+                marginBottom: "4px",
+                display: "-webkit-box",
+                WebkitLineClamp: 2,
+                WebkitBoxOrient: "vertical",
+                overflow: "hidden",
+              }}
+            >
+              {item.description}
+            </div>
+          )}
 
           <div
             style={{
@@ -3851,11 +4614,21 @@ export default function App() {
             {item.origin_city ? ` • ${item.origin_city}` : ""}
           </div>
 
-          <div style={{ marginBottom: "7px" }}>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: "4px",
+              flexWrap: "wrap",
+              marginBottom: "7px",
+            }}
+          >
             <span className="cm-verified-badge">
               <span className="cm-pulse-dot" />
               Verified
             </span>
+            {renderProductRatingBadge(item)}
           </div>
         </div>
 
@@ -4098,7 +4871,7 @@ export default function App() {
         </div>
 
         {/* ===================================================================== */}
-        {/* BUYER PAGE (Nature Green Theme)                                       */}
+        {/* BUYER PAGE (Nature Green Theme + 10 Categories + Curated Gift Boxes)  */}
         {/* ===================================================================== */}
         {profile.role === "buyer" && (
           <div>
@@ -4125,7 +4898,7 @@ export default function App() {
                 <div style={{ flex: "1 1 250px", display: "flex", gap: "8px", alignItems: "center" }}>
                   <input
                     type="text"
-                    placeholder="Search crafts, Ceylon tea, spices, artisans, or cities..."
+                    placeholder="Search cashews, achcharu, batik, masks, Ceylon tea, spices, gift boxes..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     style={{
@@ -4326,7 +5099,7 @@ export default function App() {
                     marginBottom: "7px",
                   }}
                 >
-                  Select Category:
+                  Select Category (10 Craft &amp; Food Categories + Multi-Item Gift Boxes):
                 </div>
                 <div style={{ display: "flex", gap: "7px", flexWrap: "wrap" }}>
                   <button
@@ -4350,28 +5123,36 @@ export default function App() {
                   >
                     All Categories
                   </button>
-                  {CATEGORIES.map((cat) => {
-                    const active = selectedCategory === cat;
+                  {ALL_CATEGORIES.map((catObj) => {
+                    const active = selectedCategory === catObj.name;
+                    const isGiftBox = catObj.name === GIFT_BOX_CATEGORY.name;
                     return (
                       <button
-                        key={cat}
+                        key={catObj.name}
                         type="button"
                         className="cm-pill"
-                        onClick={() => setSelectedCategory(cat)}
+                        onClick={() => setSelectedCategory(catObj.name)}
+                        title={catObj.examples}
                         style={{
                           padding: "5px 12px",
                           borderRadius: "999px",
                           border: active
                             ? `2px solid ${BUYER_THEME.primaryDark}`
+                            : isGiftBox
+                            ? "1px solid #eab308"
                             : `1px solid ${BUYER_THEME.border}`,
-                          backgroundColor: active ? BUYER_THEME.accentHover : BUYER_THEME.accentSoft,
-                          color: BUYER_THEME.primaryDark,
+                          backgroundColor: active
+                            ? BUYER_THEME.accentHover
+                            : isGiftBox
+                            ? "#fef9c3"
+                            : BUYER_THEME.accentSoft,
+                          color: isGiftBox ? "#713f12" : BUYER_THEME.primaryDark,
                           fontWeight: "bold",
                           fontSize: "12px",
                           cursor: "pointer",
                         }}
                       >
-                        {cat}
+                        {catObj.name}
                       </button>
                     );
                   })}
@@ -4580,11 +5361,16 @@ export default function App() {
                           flexWrap: "wrap",
                         }}
                       >
-                        <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-                          <h4 style={{ margin: 0, color: BUYER_THEME.primaryDark, fontSize: "15px" }}>
-                            {group.category}
-                          </h4>
-                          <span className="cm-bestseller-badge">Best Selling</span>
+                        <div>
+                          <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                            <h4 style={{ margin: 0, color: BUYER_THEME.primaryDark, fontSize: "15px" }}>
+                              {group.category}
+                            </h4>
+                            <span className="cm-bestseller-badge">Best Selling</span>
+                          </div>
+                          <div style={{ fontSize: "11px", color: BUYER_THEME.muted, marginTop: "2px" }}>
+                            {group.examples}
+                          </div>
                         </div>
 
                         {hasMoreItems && (
@@ -4640,11 +5426,16 @@ export default function App() {
                     marginBottom: "10px",
                   }}
                 >
-                  <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-                    <h4 style={{ margin: 0, color: BUYER_THEME.primaryDark, fontSize: "15px" }}>
-                      Most Popular Gift Boxes
-                    </h4>
-                    <span className="cm-bestseller-badge">Most Popular</span>
+                  <div>
+                    <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                      <h4 style={{ margin: 0, color: BUYER_THEME.primaryDark, fontSize: "15px" }}>
+                        Most Popular Curated Gift Boxes
+                      </h4>
+                      <span className="cm-bestseller-badge">Multi-Category Bundles</span>
+                    </div>
+                    <div style={{ fontSize: "11px", color: BUYER_THEME.muted, marginTop: "2px" }}>
+                      Handpicked gift boxes combining items across Ceylon Tea, Spices, Crafts, Dry Foods &amp; more
+                    </div>
                   </div>
 
                   {popularGiftBoxes.length > 4 && (
@@ -4678,14 +5469,19 @@ export default function App() {
               </section>
             )}
 
+            {/* MY HOTEL DELIVERY ORDERS + WRITE / EDIT PHOTO & VIDEO REVIEW */}
             {myBuyerOrders.length > 0 && (
               <div data-scroll-reveal="" className="cm-scroll-reveal" style={{ marginTop: "22px" }}>
                 <h4 style={{ margin: "0 0 10px", color: BUYER_THEME.primaryDark }}>
-                  My Hotel Delivery Orders
+                  My Hotel Delivery Orders (Rate &amp; Review Your Purchases)
                 </h4>
                 <div className="cm-compact-grid">
                   {myBuyerOrders.map((ord) => {
                     const tKey = `${ord.buyer_id || session.user.id}__${ord.seller_id || ord.artisan_name}`;
+                    const myReviewForOrder = reviews.find(
+                      (r) => r.order_id === ord.id && r.buyer_id === session.user.id
+                    );
+
                     return (
                       <div
                         key={ord.id}
@@ -4716,26 +5512,61 @@ export default function App() {
                             Hotel: <strong>{ord.hotel_name}</strong>
                             {ord.room_number ? ` (${ord.room_number})` : ""}
                           </div>
-                          <div>
+                          <div style={{ marginBottom: "4px" }}>
                             Status: <strong>{ord.status}</strong>
                           </div>
+                          {myReviewForOrder && (
+                            <div
+                              style={{
+                                fontSize: "11px",
+                                color: "#854d0e",
+                                backgroundColor: "#fef9c3",
+                                border: "1px solid #fde047",
+                                borderRadius: "6px",
+                                padding: "2px 6px",
+                              }}
+                            >
+                              Your Rating: <strong>{renderStarsString(myReviewForOrder.rating)}</strong>
+                            </div>
+                          )}
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => openOrderChat(tKey)}
-                          style={{
-                            padding: "5px 8px",
-                            borderRadius: "7px",
-                            border: `1px solid ${BUYER_THEME.border}`,
-                            backgroundColor: BUYER_THEME.accentSoft,
-                            color: BUYER_THEME.primaryDark,
-                            fontWeight: "bold",
-                            fontSize: "11px",
-                            cursor: "pointer",
-                          }}
-                        >
-                          Chat Seller
-                        </button>
+
+                        <div style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
+                          <button
+                            type="button"
+                            className="cm-btn"
+                            onClick={() => openReviewModalForOrder(ord)}
+                            style={{
+                              padding: "6px 8px",
+                              borderRadius: "7px",
+                              border: "1px solid #eab308",
+                              backgroundColor: "#fef08a",
+                              color: "#713f12",
+                              fontWeight: "bold",
+                              fontSize: "11px",
+                              cursor: "pointer",
+                            }}
+                          >
+                            {myReviewForOrder ? "★ Edit Review" : "★ Write Review"}
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => openOrderChat(tKey)}
+                            style={{
+                              padding: "5px 8px",
+                              borderRadius: "7px",
+                              border: `1px solid ${BUYER_THEME.border}`,
+                              backgroundColor: BUYER_THEME.accentSoft,
+                              color: BUYER_THEME.primaryDark,
+                              fontWeight: "bold",
+                              fontSize: "11px",
+                              cursor: "pointer",
+                            }}
+                          >
+                            Chat Seller
+                          </button>
+                        </div>
                       </div>
                     );
                   })}
@@ -4828,7 +5659,7 @@ export default function App() {
                 }}
               >
                 <h4 style={{ margin: 0, color: activeSellerPlan.theme.primaryDark, fontSize: "15px" }}>
-                  List a New Product or Gift Box
+                  List a New Product or Multi-Item Gift Box
                 </h4>
                 <button
                   type="button"
@@ -4896,7 +5727,7 @@ export default function App() {
                 <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
                   <input
                     type="text"
-                    placeholder="Product Title"
+                    placeholder="Product or Gift Box Title"
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
                     style={{
@@ -4912,19 +5743,90 @@ export default function App() {
                     onChange={(e) => setCategory(e.target.value)}
                     style={{
                       ...compactInputStyle,
-                      flex: "1 1 160px",
+                      flex: "1 1 180px",
                       borderColor: activeSellerPlan.theme.border,
                       backgroundColor: activeSellerPlan.theme.pageBg,
                       color: activeSellerPlan.theme.text,
                     }}
                   >
-                    {CATEGORIES.map((cat) => (
-                      <option key={cat} value={cat}>
-                        {cat}
+                    {ALL_CATEGORIES.map((catObj, i) => (
+                      <option key={catObj.name} value={catObj.name}>
+                        {i < 10 ? `${i + 1}. ${catObj.name}` : `★ ${catObj.name} (Multi-Item)`}
                       </option>
                     ))}
                   </select>
                 </div>
+
+                {currentSellerCatDef && (
+                  <div style={{ fontSize: "11.5px", color: activeSellerPlan.theme.muted }}>
+                    Category Examples: <strong>{currentSellerCatDef.examples}</strong>
+                  </div>
+                )}
+
+                {category === GIFT_BOX_CATEGORY.name && (
+                  <div
+                    style={{
+                      backgroundColor: activeSellerPlan.theme.pageBg,
+                      border: `1.5px dashed ${activeSellerPlan.theme.border}`,
+                      borderRadius: "10px",
+                      padding: "10px",
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: "8px",
+                    }}
+                  >
+                    <div
+                      style={{
+                        fontSize: "12px",
+                        fontWeight: "bold",
+                        color: activeSellerPlan.theme.primaryDark,
+                      }}
+                    >
+                      Select 1 or more categories included inside this Gift Box:
+                    </div>
+                    <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+                      {MAIN_10_CATEGORIES.map((c) => {
+                        const checked = giftBoxIncludedCats.includes(c.name);
+                        return (
+                          <button
+                            key={c.name}
+                            type="button"
+                            onClick={() => toggleGiftBoxCategoryTag(c.name)}
+                            style={{
+                              padding: "4px 9px",
+                              borderRadius: "999px",
+                              border: checked
+                                ? `2px solid ${activeSellerPlan.theme.primaryDark}`
+                                : `1px solid ${activeSellerPlan.theme.border}`,
+                              backgroundColor: checked
+                                ? activeSellerPlan.theme.primaryDark
+                                : "#ffffff",
+                              color: checked ? "#ffffff" : activeSellerPlan.theme.text,
+                              fontWeight: "bold",
+                              fontSize: "11px",
+                              cursor: "pointer",
+                            }}
+                          >
+                            {checked ? "✓ " : "+ "}
+                            {c.name}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <input
+                      type="text"
+                      placeholder="List the exact items inside this gift box (e.g. 100g Ceylon Tea + Cinnamon Sticks + Coconut Shell Key Tag)"
+                      value={giftBoxContentsList}
+                      onChange={(e) => setGiftBoxContentsList(e.target.value)}
+                      style={{
+                        ...compactInputStyle,
+                        borderColor: activeSellerPlan.theme.border,
+                        backgroundColor: "#ffffff",
+                        color: activeSellerPlan.theme.text,
+                      }}
+                    />
+                  </div>
+                )}
 
                 <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
                   <input
@@ -4983,7 +5885,7 @@ export default function App() {
 
                 <textarea
                   rows={2}
-                  placeholder="Product Description, Materials, Dimensions, or Gift Box items..."
+                  placeholder="Product Description, Materials, Weight, Dimensions, or Packaging details..."
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   style={{
@@ -5118,6 +6020,8 @@ export default function App() {
                               fontSize: "11px",
                               fontWeight: "bold",
                               marginBottom: "6px",
+                              textAlign: "center",
+                              padding: "6px",
                             }}
                           >
                             {item.category}
@@ -5147,13 +6051,22 @@ export default function App() {
                           LKR {item.price.toLocaleString()}
                         </div>
                         <div style={{ fontSize: "11px", color: activeSellerPlan.theme.muted, marginBottom: "6px" }}>
-                          Stock: {item.stock_qty}
+                          {item.category} • Stock: {item.stock_qty}
                         </div>
                       </div>
-                      <div>
+                      <div
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          gap: "4px",
+                          flexWrap: "wrap",
+                        }}
+                      >
                         <span className={item.is_verified ? "cm-verified-badge" : "cm-pending-badge"}>
                           {item.is_verified ? "Verified" : "Pending"}
                         </span>
+                        {renderProductRatingBadge(item)}
                       </div>
                     </div>
                   ))}
@@ -5293,7 +6206,6 @@ export default function App() {
         {/* ===================================================================== */}
         {profile.role === "admin" && (
           <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
-            {/* Seller Subscription Payment Requests */}
             <div
               style={{
                 backgroundColor: "#ffffff",
@@ -5464,7 +6376,6 @@ export default function App() {
               )}
             </div>
 
-            {/* Product Verification */}
             <div
               style={{
                 backgroundColor: "#ffffff",
@@ -5525,6 +6436,8 @@ export default function App() {
                               fontSize: "11px",
                               fontWeight: "bold",
                               marginBottom: "6px",
+                              textAlign: "center",
+                              padding: "6px",
                             }}
                           >
                             {item.category}
@@ -5560,9 +6473,20 @@ export default function App() {
                           {item.artisan_name} • {item.category}
                         </div>
 
-                        <span className={item.is_verified ? "cm-verified-badge" : "cm-pending-badge"}>
-                          {item.is_verified ? "Verified" : "Pending"}
-                        </span>
+                        <div
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            gap: "4px",
+                            flexWrap: "wrap",
+                          }}
+                        >
+                          <span className={item.is_verified ? "cm-verified-badge" : "cm-pending-badge"}>
+                            {item.is_verified ? "Verified" : "Pending"}
+                          </span>
+                          {renderProductRatingBadge(item)}
+                        </div>
                       </div>
 
                       <button
@@ -5589,7 +6513,6 @@ export default function App() {
               )}
             </div>
 
-            {/* Hotel Delivery Orders */}
             <div
               style={{
                 backgroundColor: "#ffffff",
@@ -5644,8 +6567,11 @@ export default function App() {
         )}
 
         {/* ===================================================================== */}
-        {/* UPGRADE / CHANGE SELLER SUBSCRIPTION PLAN MODAL                       */}
+        {/* MODALS (Write Review, View Reviews, Change Plan, Payment, Profile, Chat) */}
         {/* ===================================================================== */}
+        {renderWriteReviewModal()}
+        {renderReviewsViewerModal()}
+
         {showChangePlanModal && profile.role === "seller" && (
           <div
             style={{
@@ -5714,9 +6640,6 @@ export default function App() {
 
         {renderPlanPaymentModal()}
 
-        {/* ===================================================================== */}
-        {/* SHARED PROFILE MODAL (Buyer, Seller & Admin)                          */}
-        {/* ===================================================================== */}
         {showProfileModal && (
           <div
             style={{
@@ -5929,9 +6852,6 @@ export default function App() {
           </div>
         )}
 
-        {/* ===================================================================== */}
-        {/* ORDER-LINKED CHAT DRAWER (Only Order Partners: Buyer <-> Seller)     */}
-        {/* ===================================================================== */}
         {showChatDrawer && (
           <div
             style={{
