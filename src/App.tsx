@@ -1,874 +1,98 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "./supabaseClient";
-
-interface CategoryDef {
-  name: string;
-  examples: string;
-  specialNote: string;
-  imageUrl: string;
-}
-
-const MAIN_10_CATEGORIES: CategoryDef[] = [
-  {
-    name: "Dry Foods",
-    examples: "Dry fruits, cashews, nuts...",
-    specialNote: "Sun-ripened Sri Lankan cashews & tropical dried fruits packed fresh for travel.",
-    imageUrl:
-      "https://images.unsplash.com/photo-1599599810769-bcde5a160d32?auto=format&fit=crop&w=800&q=80",
-  },
-  {
-    name: "Preserved Foods",
-    examples: "Achcharu, jam, chutney...",
-    specialNote: "Bold island pickles, achcharu & fruit preserves crafted with traditional spice blends.",
-    imageUrl:
-      "https://images.unsplash.com/photo-1589606663923-283e1980079b?auto=format&fit=crop&w=800&q=80",
-  },
-  {
-    name: "Clothes & Textiles",
-    examples: "Batik, handloom, wool...",
-    specialNote: "Hand-dyed batik & woven handloom fabrics celebrating Sri Lankan color heritage.",
-    imageUrl:
-      "https://images.unsplash.com/photo-1528698827591-e19ccd7bc23d?auto=format&fit=crop&w=800&q=80",
-  },
-  {
-    name: "Memory Items",
-    examples: "Coconut shell key tags, wooden items...",
-    specialNote: "Eco-friendly keepsakes crafted from reclaimed coconut shells & island hardwoods.",
-    imageUrl:
-      "https://images.unsplash.com/photo-1513519245088-0e12902e5a38?auto=format&fit=crop&w=800&q=80",
-  },
-  {
-    name: "Natural Jewelry",
-    examples: "Wood, coconut shell & nature-crafted jewelry...",
-    specialNote: "Lightweight artisan jewelry shaped from natural seeds, wood & coastal materials.",
-    imageUrl:
-      "https://images.unsplash.com/photo-1515562141207-7a88fb7ce338?auto=format&fit=crop&w=800&q=80",
-  },
-  {
-    name: "Ceylon Spices",
-    examples: "Pepper, cinnamon, cardamom, cloves...",
-    specialNote: "True Ceylon cinnamon & aromatic hill-country spices harvested at peak aroma.",
-    imageUrl:
-      "https://images.unsplash.com/photo-1596040033229-a9821ebd058d?auto=format&fit=crop&w=800&q=80",
-  },
-  {
-    name: "Ceylon Tea",
-    examples: "Pure Ceylon black, green & herbal tea...",
-    specialNote: "Single-origin highland & low-grown Ceylon teas known worldwide for brisk clarity.",
-    imageUrl:
-      "https://images.unsplash.com/photo-1564890369478-c89ca6d9cde9?auto=format&fit=crop&w=800&q=80",
-  },
-  {
-    name: "Traditional Crafts",
-    examples: "Wooden masks, වේ වැල් කූඩ, තලකොළ පෙට්ටි...",
-    specialNote: "Generational Sri Lankan woodcarving, cane weaving & talipot palm artistry.",
-    imageUrl:
-      "https://images.unsplash.com/photo-1582582621959-48d27397dc69?auto=format&fit=crop&w=800&q=80",
-  },
-  {
-    name: "Photos & Paintings",
-    examples: "Sri Lankan paintings, fine art & photography...",
-    specialNote: "Original island canvases & fine photography capturing misty hills and golden shores.",
-    imageUrl:
-      "https://images.unsplash.com/photo-1579783902614-a3fb3927b6a5?auto=format&fit=crop&w=800&q=80",
-  },
-  {
-    name: "Ayurveda & Herbal Care",
-    examples: "Herbal oils, balms & natural wellness...",
-    specialNote: "Time-tested Sri Lankan herbal balms & oils inspired by indigenous wellness.",
-    imageUrl:
-      "https://images.unsplash.com/photo-1608571423902-eed4a5ad8108?auto=format&fit=crop&w=800&q=80",
-  },
-];
-
-const GIFT_BOX_CATEGORY: CategoryDef = {
-  name: "Curated Gift Boxes",
-  examples: "Bundles combining items from 1 or multiple categories above (Platinum & Diamond)",
-  specialNote: "Ready-to-gift hampers blending Sri Lanka's finest tea, spices & crafts in one box.",
-  imageUrl:
-    "https://images.unsplash.com/photo-1549465220-1a8b9238cd48?auto=format&fit=crop&w=800&q=80",
-};
-
-const ALL_CATEGORIES: CategoryDef[] = [...MAIN_10_CATEGORIES, GIFT_BOX_CATEGORY];
-const CATEGORIES: string[] = ALL_CATEGORIES.map((c) => c.name);
-
-const OFF_PLATFORM_NOTICE =
-  "Important Notice: CeylonMemo does not take any responsibility or liability for transactions, payments, or deliveries conducted outside the CeylonMemo platform.";
-
-const BANK_ACCOUNT_DETAILS = {
-  bankName: "Commercial Bank of Ceylon PLC",
-  accountName: "CeylonMemo Marketplace (Pvt) Ltd",
-  accountNumber: "8001234567",
-  branch: "Colombo Fort Branch",
-};
-
-const CONTACT_INFO = {
-  email: "support@ceylonmemo.lk",
-  phone: "+94 77 000 0000",
-  whatsapp: "94770000000",
-  location: "Colombo & Kandy, Sri Lanka",
-};
-
-interface KeepsakeMemory {
-  id: string;
-  name: string;
-  country: string;
-  hotelOrPlace: string;
-  memoryNote: string;
-  created_at: string;
-}
-
-const DEFAULT_KEEPSAKE_MEMORIES: KeepsakeMemory[] = [
-  {
-    id: "mem_1",
-    name: "Hannah Lindqvist",
-    country: "Sweden",
-    hotelOrPlace: "Bentota Coast",
-    memoryNote:
-      "Watching golden sunsets by the Bentota river and receiving authentic Ceylon tea & wooden crafts right at our hotel made our trip unforgettable.",
-    created_at: "2026-11-18T10:00:00Z",
-  },
-  {
-    id: "mem_2",
-    name: "Daniel Brooks",
-    country: "United Kingdom",
-    hotelOrPlace: "Ella & Kandy Hills",
-    memoryNote:
-      "Morning mist over the tea plantations and real hill-country spices delivered smoothly without carrying extra bags on the train.",
-    created_at: "2026-11-22T14:20:00Z",
-  },
-];
-
-const ANIMATION_STYLES = `
-  @keyframes cmFadeUp {
-    0% { opacity: 0; transform: translateY(18px); }
-    100% { opacity: 1; transform: translateY(0); }
-  }
-  @keyframes cmFloat {
-    0%, 100% { transform: translateY(0px); }
-    50% { transform: translateY(-5px); }
-  }
-  @keyframes cmPulseDot {
-    0%, 100% { transform: scale(1); opacity: 1; }
-    50% { transform: scale(1.45); opacity: 0.55; }
-  }
-  @keyframes cmModalPop {
-    0% { opacity: 0; transform: scale(0.94) translateY(10px); }
-    100% { opacity: 1; transform: scale(1) translateY(0); }
-  }
-  @keyframes cmShimmer {
-    0% { background-position: 0% 50%; }
-    50% { background-position: 100% 50%; }
-    100% { background-position: 0% 50%; }
-  }
-
-  .cm-hero-bg {
-    background: linear-gradient(135deg, #0f5278 0%, #0284c7 50%, #38bdf8 100%);
-    background-size: 200% 200%;
-    animation: cmShimmer 12s ease infinite;
-  }
-  .cm-fade-up { animation: cmFadeUp 0.6s cubic-bezier(0.22, 1, 0.36, 1) both; }
-  .cm-delay-1 { animation-delay: 0.08s; }
-  .cm-delay-2 { animation-delay: 0.16s; }
-  .cm-float { animation: cmFloat 3.4s ease-in-out infinite; }
-  .cm-pulse-dot {
-    display: inline-block;
-    width: 7px;
-    height: 7px;
-    border-radius: 999px;
-    background-color: #16a34a;
-    margin-right: 5px;
-    animation: cmPulseDot 1.8s ease-in-out infinite;
-  }
-  .cm-verified-badge {
-    display: inline-flex;
-    align-items: center;
-    background-color: #dcfce7;
-    border: 1px solid #86efac;
-    color: #15803d;
-    font-size: 10px;
-    font-weight: bold;
-    padding: 2px 7px;
-    border-radius: 999px;
-  }
-  .cm-pending-badge {
-    display: inline-flex;
-    align-items: center;
-    background-color: #fef9c3;
-    border: 1px solid #fde047;
-    color: #713f12;
-    font-size: 10px;
-    font-weight: bold;
-    padding: 2px 7px;
-    border-radius: 999px;
-  }
-  .cm-discount-badge {
-    display: inline-flex;
-    align-items: center;
-    background-color: #fee2e2;
-    border: 1px solid #fca5a5;
-    color: #b91c1c;
-    font-size: 10px;
-    font-weight: bold;
-    padding: 2px 7px;
-    border-radius: 999px;
-  }
-  .cm-offer-badge {
-    display: inline-flex;
-    align-items: center;
-    background-color: #fef08a;
-    border: 1px solid #facc15;
-    color: #713f12;
-    font-size: 10px;
-    font-weight: bold;
-    padding: 2px 7px;
-    border-radius: 999px;
-  }
-  .cm-rating-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 3px;
-    background-color: #fef9c3;
-    border: 1px solid #fde047;
-    color: #854d0e;
-    font-size: 10.5px;
-    font-weight: bold;
-    padding: 2px 7px;
-    border-radius: 999px;
-    cursor: pointer;
-  }
-  .cm-card {
-    transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
-  }
-  .cm-card:hover {
-    transform: translateY(-3px);
-    box-shadow: 0 10px 22px rgba(15, 82, 120, 0.14);
-  }
-  .cm-btn {
-    transition: transform 0.18s ease, box-shadow 0.18s ease, filter 0.18s ease;
-  }
-  .cm-btn:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 6px 14px rgba(0, 0, 0, 0.15);
-    filter: brightness(1.04);
-  }
-  .cm-btn:active { transform: scale(0.98); }
-  .cm-modal-pop { animation: cmModalPop 0.28s cubic-bezier(0.22, 1, 0.36, 1) both; }
-  .cm-three-grid {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 14px;
-  }
-  @media (max-width: 820px) {
-    .cm-three-grid {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-  }
-  @media (max-width: 540px) {
-    .cm-three-grid {
-      grid-template-columns: 1fr;
-    }
-  }
-  .cm-two-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 14px;
-  }
-  @media (max-width: 640px) {
-    .cm-two-grid {
-      grid-template-columns: 1fr;
-    }
-  }
-  .cm-compact-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
-    gap: 11px;
-  }
-  .cm-scroll-reveal {
-    opacity: 0;
-    transform: translateY(24px) scale(0.98);
-    transition: opacity 0.6s cubic-bezier(0.22, 1, 0.36, 1),
-                transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
-    will-change: opacity, transform;
-  }
-  .cm-scroll-reveal.is-visible {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-`;
-
-export type SubscriptionTierId = "silver" | "gold" | "platinum" | "diamond";
-
-interface RoleTheme {
-  pageBg: string;
-  primary: string;
-  primaryDark: string;
-  accentSoft: string;
-  accentHover: string;
-  border: string;
-  text: string;
-  muted: string;
-  badgeBg: string;
-  badgeText: string;
-}
-
-interface SubscriptionPlan {
-  id: SubscriptionTierId;
-  name: string;
-  badgeLabel: string;
-  badgeIcon: string;
-  priorityWeight: number;
-  monthlyPrice: number;
-  annualDiscountPercent: number;
-  maxItems: number | null;
-  commissionPercent: number;
-  approvalSla: string;
-  specialBenefits: string[];
-  theme: RoleTheme;
-}
-
-const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
-  {
-    id: "silver",
-    name: "SILVER SHOP",
-    badgeLabel: "SILVER SHOP",
-    badgeIcon: "◈",
-    priorityWeight: 1,
-    monthlyPrice: 499,
-    annualDiscountPercent: 10,
-    maxItems: 3,
-    commissionPercent: 5,
-    approvalSla: "Approval within 3 working days",
-    specialBenefits: [
-      "Up to 3 active souvenir listings",
-      "Lowest 05% platform commission",
-      "Silver Shop Badge on profile & listings",
-    ],
-    theme: {
-      pageBg: "#f8fafc",
-      primary: "#64748b",
-      primaryDark: "#334155",
-      accentSoft: "#e2e8f0",
-      accentHover: "#cbd5e1",
-      border: "#94a3b8",
-      text: "#1e293b",
-      muted: "#475569",
-      badgeBg: "#cbd5e1",
-      badgeText: "#1e293b",
-    },
-  },
-  {
-    id: "gold",
-    name: "GOLD SHOP",
-    badgeLabel: "GOLD SHOP",
-    badgeIcon: "★",
-    priorityWeight: 2,
-    monthlyPrice: 1999,
-    annualDiscountPercent: 15,
-    maxItems: 10,
-    commissionPercent: 10,
-    approvalSla: "Approval within 2 working days",
-    specialBenefits: [
-      "Up to 10 active souvenir listings",
-      "10% platform commission",
-      "Gold Shop Badge & 2-day verification queue",
-    ],
-    theme: {
-      pageBg: "#fefce8",
-      primary: "#ca8a04",
-      primaryDark: "#854d0e",
-      accentSoft: "#fef08a",
-      accentHover: "#fde047",
-      border: "#eab308",
-      text: "#713f12",
-      muted: "#a16207",
-      badgeBg: "#fde047",
-      badgeText: "#713f12",
-    },
-  },
-  {
-    id: "platinum",
-    name: "PLATINUM SHOP",
-    badgeLabel: "PLATINUM VERIFIED",
-    badgeIcon: "✦",
-    priorityWeight: 3,
-    monthlyPrice: 4999,
-    annualDiscountPercent: 20,
-    maxItems: 20,
-    commissionPercent: 15,
-    approvalSla: "Approval within 1 working day",
-    specialBenefits: [
-      "Up to 20 active souvenir listings",
-      "15% platform commission",
-      "Priority Search Placement in categories",
-      "Eligible for Curated Gift Box bundles",
-      "Platinum Verified Artisan Badge",
-    ],
-    theme: {
-      pageBg: "#ecfeff",
-      primary: "#0891b2",
-      primaryDark: "#155e75",
-      accentSoft: "#cffafe",
-      accentHover: "#a5f3fc",
-      border: "#22d3ee",
-      text: "#164e63",
-      muted: "#0e7490",
-      badgeBg: "#a5f3fc",
-      badgeText: "#164e63",
-    },
-  },
-  {
-    id: "diamond",
-    name: "DIAMOND SHOP",
-    badgeLabel: "DIAMOND CROWN",
-    badgeIcon: "♛",
-    priorityWeight: 4,
-    monthlyPrice: 14999,
-    annualDiscountPercent: 25,
-    maxItems: null,
-    commissionPercent: 20,
-    approvalSla: "Approval within 12 hours",
-    specialBenefits: [
-      "Unlimited souvenir & gift box listings",
-      "20% platform commission",
-      "Express 12-hour priority verification",
-      "Top Spotlight on Buyer Homepage & Best Sellers",
-      "Featured placement in Most Popular Gift Boxes",
-      "Diamond Crown Badge & Dedicated WhatsApp Support",
-    ],
-    theme: {
-      pageBg: "#eef2ff",
-      primary: "#4f46e5",
-      primaryDark: "#312e81",
-      accentSoft: "#e0e7ff",
-      accentHover: "#c7d2fe",
-      border: "#818cf8",
-      text: "#1e1b4b",
-      muted: "#4338ca",
-      badgeBg: "#c7d2fe",
-      badgeText: "#1e1b4b",
-    },
-  },
-];
-
-interface SubscriptionRequest {
-  id: string;
-  seller_id: string;
-  seller_name: string;
-  shop_name: string;
-  seller_email: string;
-  plan_tier: SubscriptionTierId;
-  billing_cycle: "monthly" | "annual";
-  amount_lkr: number;
-  payment_method: "bank_slip" | "visa_gateway";
-  reference_no: string;
-  slip_url: string;
-  slip_file_name?: string;
-  slip_mime_type?: string;
-  status: "pending" | "approved" | "rejected";
-  admin_note?: string;
-  created_at: string;
-}
-
-interface ProductReview {
-  id: string;
-  souvenir_id: string;
-  order_id: string;
-  buyer_id: string;
-  buyer_name: string;
-  rating: number;
-  comment: string;
-  image_urls: string[];
-  video_url: string;
-  created_at: string;
-}
-
-interface Profile {
-  id: string;
-  role: "buyer" | "seller" | "admin";
-  full_name: string;
-  shop_name: string;
-  phone: string;
-  city: string;
-  avatar_url?: string;
-  subscription_tier?: SubscriptionTierId | null;
-  subscription_billing?: "monthly" | "annual";
-  subscription_status?: "none" | "pending" | "active" | "rejected";
-  agreed_off_platform: boolean;
-}
-
-interface Souvenir {
-  id: string;
-  seller_id: string | null;
-  title: string;
-  category: string;
-  price: number;
-  discount_percent?: number;
-  offer_label?: string;
-  artisan_name: string;
-  origin_city: string;
-  stock_qty: number;
-  description: string;
-  image_urls: string[];
-  video_url: string;
-  hotel_delivery: boolean;
-  is_verified: boolean;
-}
-
-interface CartItem {
-  souvenir: Souvenir;
-  quantity: number;
-}
-
-interface Order {
-  id: string;
-  souvenir_id: string | null;
-  buyer_id: string | null;
-  seller_id: string | null;
-  item_title: string;
-  artisan_name: string;
-  unit_price: number;
-  quantity: number;
-  total_price: number;
-  tourist_name: string;
-  tourist_contact: string;
-  hotel_name: string;
-  room_number: string;
-  delivery_notes: string;
-  status: string;
-  created_at: string;
-}
-
-interface ChatMessage {
-  id: string;
-  thread_key: string;
-  sender_role: "buyer" | "seller";
-  sender_name: string;
-  text: string;
-  time: string;
-}
-
-interface SlideMediaItem {
-  type: "image" | "video";
-  url: string;
-  label: string;
-}
-
-interface AnalyticsBucket {
-  key: string;
-  label: string;
-  dateIso: string;
-  salesCount: number;
-  revenue: number;
-  profit: number;
-  payout: number;
-}
-
-const BUYER_THEME: RoleTheme = {
-  pageBg: "#f0fdf4",
-  primary: "#16a34a",
-  primaryDark: "#14532d",
-  accentSoft: "#dcfce7",
-  accentHover: "#bbf7d0",
-  border: "#86efac",
-  text: "#14532d",
-  muted: "#3f6212",
-  badgeBg: "#bbf7d0",
-  badgeText: "#14532d",
-};
-
-const DEFAULT_SELLER_THEME: RoleTheme = {
-  pageBg: "#fefce8",
-  primary: "#eab308",
-  primaryDark: "#854d0e",
-  accentSoft: "#fef9c3",
-  accentHover: "#fef08a",
-  border: "#fde047",
-  text: "#713f12",
-  muted: "#854d0e",
-  badgeBg: "#fef08a",
-  badgeText: "#713f12",
-};
-
-const ADMIN_THEME: RoleTheme = {
-  pageBg: "#f0f9ff",
-  primary: "#0284c7",
-  primaryDark: "#0f5278",
-  accentSoft: "#e0f2fe",
-  accentHover: "#bae6fd",
-  border: "#7dd3fc",
-  text: "#0c3b57",
-  muted: "#0369a1",
-  badgeBg: "#bae6fd",
-  badgeText: "#0f5278",
-};
-
-const SUB_REQUESTS_STORAGE_KEY = "ceylonmemo_subscription_requests_v1";
-const REVIEWS_STORAGE_KEY = "ceylonmemo_product_reviews_v1";
-const PROMOS_STORAGE_KEY = "ceylonmemo_product_promos_v1";
-const SELLER_TIERS_STORAGE_KEY = "ceylonmemo_seller_tiers_v1";
-const MEMORIES_STORAGE_KEY = "ceylonmemo_sri_lanka_memories_v1";
-
-function readLocalMemories(): KeepsakeMemory[] {
-  try {
-    const raw = localStorage.getItem(MEMORIES_STORAGE_KEY);
-    if (!raw) return DEFAULT_KEEPSAKE_MEMORIES;
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) && parsed.length > 0 ? parsed : DEFAULT_KEEPSAKE_MEMORIES;
-  } catch {
-    return DEFAULT_KEEPSAKE_MEMORIES;
-  }
-}
-
-function writeLocalMemories(list: KeepsakeMemory[]) {
-  try {
-    localStorage.setItem(MEMORIES_STORAGE_KEY, JSON.stringify(list));
-  } catch {
-    // Ignore storage error
-  }
-}
-
-function getPlanById(tier?: SubscriptionTierId | null): SubscriptionPlan | null {
-  if (!tier) return null;
-  return SUBSCRIPTION_PLANS.find((p) => p.id === tier) || null;
-}
-
-function getPlanAmount(plan: SubscriptionPlan, cycle: "monthly" | "annual"): number {
-  if (cycle === "monthly") return plan.monthlyPrice;
-  const discountedMonthly = Math.round(
-    plan.monthlyPrice * (1 - plan.annualDiscountPercent / 100)
-  );
-  return discountedMonthly * 12;
-}
-
-function getRoleTheme(
-  role: Profile["role"],
-  tier?: SubscriptionTierId | null,
-  status?: Profile["subscription_status"]
-): RoleTheme {
-  if (role === "buyer") return BUYER_THEME;
-  if (role === "seller") {
-    if (status === "active") {
-      const plan = getPlanById(tier);
-      return plan ? plan.theme : DEFAULT_SELLER_THEME;
-    }
-    return DEFAULT_SELLER_THEME;
-  }
-  return ADMIN_THEME;
-}
-
-function getInitials(name?: string) {
-  const clean = (name || "CM").trim();
-  if (!clean) return "CM";
-  const parts = clean.split(/\s+/);
-  return parts.length >= 2
-    ? `${parts[0][0]}${parts[1][0]}`.toUpperCase()
-    : clean.slice(0, 2).toUpperCase();
-}
-
-function readLocalRequests(): SubscriptionRequest[] {
-  try {
-    const raw = localStorage.getItem(SUB_REQUESTS_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
-function writeLocalRequests(list: SubscriptionRequest[]) {
-  try {
-    localStorage.setItem(SUB_REQUESTS_STORAGE_KEY, JSON.stringify(list));
-  } catch {
-    // Ignore storage quota warning
-  }
-}
-
-function readLocalReviews(): ProductReview[] {
-  try {
-    const raw = localStorage.getItem(REVIEWS_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
-function writeLocalReviews(list: ProductReview[]) {
-  try {
-    localStorage.setItem(REVIEWS_STORAGE_KEY, JSON.stringify(list));
-  } catch {
-    // Ignore storage error
-  }
-}
-
-interface PromoMeta {
-  discount_percent: number;
-  offer_label: string;
-}
-
-function readLocalPromos(): Record<string, PromoMeta> {
-  try {
-    const raw = localStorage.getItem(PROMOS_STORAGE_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === "object" ? parsed : {};
-  } catch {
-    return {};
-  }
-}
-
-function writeLocalPromos(map: Record<string, PromoMeta>) {
-  try {
-    localStorage.setItem(PROMOS_STORAGE_KEY, JSON.stringify(map));
-  } catch {
-    // Ignore storage error
-  }
-}
-
-function readLocalSellerTiers(): Record<string, SubscriptionTierId> {
-  try {
-    const raw = localStorage.getItem(SELLER_TIERS_STORAGE_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === "object" ? parsed : {};
-  } catch {
-    return {};
-  }
-}
-
-function writeLocalSellerTiers(map: Record<string, SubscriptionTierId>) {
-  try {
-    localStorage.setItem(SELLER_TIERS_STORAGE_KEY, JSON.stringify(map));
-  } catch {
-    // Ignore storage error
-  }
-}
-
-function getEffectivePrice(item: Souvenir): {
-  finalPrice: number;
-  hasDiscount: boolean;
-  discountPercent: number;
-} {
-  const pct = Math.max(0, Math.min(90, Number(item.discount_percent) || 0));
-  if (pct <= 0) {
-    return { finalPrice: item.price, hasDiscount: false, discountPercent: 0 };
-  }
-  const discounted = Math.round(item.price * (1 - pct / 100));
-  return { finalPrice: discounted, hasDiscount: true, discountPercent: pct };
-}
-
-function renderStarsString(rating: number): string {
-  const rounded = Math.max(0, Math.min(5, Math.round(rating)));
-  return "★".repeat(rounded) + "☆".repeat(5 - rounded);
-}
-
-function formatCardNumber(value: string): string {
-  const digits = value.replace(/\D/g, "").slice(0, 16);
-  return digits.replace(/(\d{4})(?=\d)/g, "$1 ");
-}
-
-function detectCardBrand(value: string): "VISA" | "MASTERCARD" | "CARD" {
-  const digits = value.replace(/\D/g, "");
-  if (digits.startsWith("4")) return "VISA";
-  if (/^(5[1-5]|2[2-7])/.test(digits)) return "MASTERCARD";
-  return "CARD";
-}
-
-function passesLuhnCheck(value: string): boolean {
-  const digits = value.replace(/\D/g, "");
-  if (digits.length < 13 || digits.length > 16) return false;
-  let sum = 0;
-  let shouldDouble = false;
-  for (let i = digits.length - 1; i >= 0; i--) {
-    let digit = parseInt(digits.charAt(i), 10);
-    if (shouldDouble) {
-      digit *= 2;
-      if (digit > 9) digit -= 9;
-    }
-    sum += digit;
-    shouldDouble = !shouldDouble;
-  }
-  return sum % 10 === 0;
-}
-
-function formatExpiry(value: string): string {
-  const digits = value.replace(/\D/g, "").slice(0, 4);
-  if (digits.length <= 2) return digits;
-  return `${digits.slice(0, 2)}/${digits.slice(2)}`;
-}
-
-function isValidExpiry(exp: string): boolean {
-  const match = exp.match(/^(\d{2})\/(\d{2})$/);
-  if (!match) return false;
-  const month = parseInt(match[1], 10);
-  const year = 2000 + parseInt(match[2], 10);
-  if (month < 1 || month > 12) return false;
-  const now = new Date();
-  const expDate = new Date(year, month, 0, 23, 59, 59);
-  return expDate >= now;
-}
-
-function fileToDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") {
-        resolve(reader.result);
-      } else {
-        reject(new Error("Could not read file."));
-      }
-    };
-    reader.onerror = () => reject(new Error("Failed to read file."));
-    reader.readAsDataURL(file);
-  });
-}
-
-function toIsoDateInput(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
-}
-
-function getWeekStartKey(d: Date): string {
-  const copy = new Date(d.getFullYear(), d.getMonth(), d.getDate());
-  const day = copy.getDay();
-  const diff = copy.getDate() - day + (day === 0 ? -6 : 1);
-  copy.setDate(diff);
-  return toIsoDateInput(copy);
-}
-
-function getMonthKey(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-}
+import type {
+  AnalyticsBucket,
+  CartItem,
+  ChatMessage,
+  KeepsakeMemory,
+  Order,
+  ProductReview,
+  Profile,
+  PromoMeta,
+  SlideMediaItem,
+  Souvenir,
+  SubscriptionPlan,
+  SubscriptionRequest,
+  SubscriptionTierId,
+} from "./dataAndTypes";
+import {
+  ADMIN_THEME,
+  ALL_CATEGORIES,
+  ANIMATION_STYLES,
+  BANK_ACCOUNT_DETAILS,
+  BUYER_THEME,
+  CATEGORIES,
+  CONTACT_INFO,
+  GIFT_BOX_CATEGORY,
+  MAIN_10_CATEGORIES,
+  OFF_PLATFORM_NOTICE,
+  SUBSCRIPTION_PLANS,
+  compactInputStyle,
+  getPlanById,
+  getRoleTheme,
+  inputStyle,
+  socialBtnStyle,
+} from "./dataAndTypes";
+import {
+  detectCardBrand,
+  fileToDataUrl,
+  formatCardNumber,
+  formatExpiry,
+  getEffectivePrice,
+  getInitials,
+  getMonthKey,
+  getPlanAmount,
+  getWeekStartKey,
+  isValidExpiry,
+  passesLuhnCheck,
+  readLocalMemories,
+  readLocalPromos,
+  readLocalRequests,
+  readLocalReviews,
+  readLocalSellerTiers,
+  renderStarsString,
+  toIsoDateInput,
+  writeLocalMemories,
+  writeLocalPromos,
+  writeLocalRequests,
+  writeLocalReviews,
+  writeLocalSellerTiers,
+} from "./helpers";
 
 export default function App() {
   const [souvenirs, setSouvenirs] = useState<Souvenir[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [reviews, setReviews] = useState<ProductReview[]>([]);
-  const [promoMap, setPromoMap] = useState<Record<string, PromoMeta>>(() => readLocalPromos());
-  const [sellerTiersMap, setSellerTiersMap] = useState<Record<string, SubscriptionTierId>>(() =>
-    readLocalSellerTiers()
+  const [promoMap, setPromoMap] = useState<Record<string, PromoMeta>>(() =>
+    readLocalPromos()
   );
-  const [subscriptionRequests, setSubscriptionRequests] = useState<SubscriptionRequest[]>([]);
+  const [sellerTiersMap, setSellerTiersMap] = useState<
+    Record<string, SubscriptionTierId>
+  >(() => readLocalSellerTiers());
+  const [subscriptionRequests, setSubscriptionRequests] = useState<
+    SubscriptionRequest[]
+  >([]);
 
-  // Keepsake Memories / Buyer Testimonials (Latest 10 in 2-col grid)
-  const [memories, setMemories] = useState<KeepsakeMemory[]>(() => readLocalMemories());
+  // Keepsake Memories / Guest Testimonials (Latest 10 in 2-col grid)
+  const [memories, setMemories] = useState<KeepsakeMemory[]>(() =>
+    readLocalMemories()
+  );
   const [memName, setMemName] = useState("");
   const [memCountry, setMemCountry] = useState("");
   const [memPlace, setMemPlace] = useState("");
   const [memNote, setMemNote] = useState("");
   const [memMsg, setMemMsg] = useState("");
 
-  // Landing Page Category Selection (When null, shows 3-col category cards; when set, shows items in that category)
-  const [landingSelectedCategory, setLandingSelectedCategory] = useState<string | null>(null);
+  // Landing Page Category Selection
+  const [landingSelectedCategory, setLandingSelectedCategory] = useState<
+    string | null
+  >(null);
 
-  // Buyer Page Category Selection (When null, shows 3-col category cards; when set, shows items in that category)
-  const [buyerSelectedCategory, setBuyerSelectedCategory] = useState<string | null>(null);
+  // Buyer Page Category Selection
+  const [buyerSelectedCategory, setBuyerSelectedCategory] = useState<
+    string | null
+  >(null);
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [dataNotice, setDataNotice] = useState<string>("");
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -881,7 +105,9 @@ export default function App() {
   const [cartHotelName, setCartHotelName] = useState("");
   const [cartRoomNumber, setCartRoomNumber] = useState("");
   const [cartDeliveryNotes, setCartDeliveryNotes] = useState("");
-  const [cartPaymentMethod, setCartPaymentMethod] = useState<"hotel_cod" | "card">("hotel_cod");
+  const [cartPaymentMethod, setCartPaymentMethod] = useState<
+    "hotel_cod" | "card"
+  >("hotel_cod");
   const [cartCardNumber, setCartCardNumber] = useState("");
   const [cartCardExpiry, setCartCardExpiry] = useState("");
   const [cartCardCvv, setCartCardCvv] = useState("");
@@ -890,19 +116,25 @@ export default function App() {
 
   // Analytics Modal States (Seller & Admin - 10-year range, Daily/Weekly/Monthly, Bar/Line/Pie)
   const [showAnalyticsModal, setShowAnalyticsModal] = useState(false);
-  const [analyticsCadence, setAnalyticsCadence] = useState<"daily" | "weekly" | "monthly">("daily");
-  const [analyticsChartType, setAnalyticsChartType] = useState<"line" | "bar" | "pie">("line");
-  const [analyticsMetric, setAnalyticsMetric] = useState<"revenue" | "profit" | "payout" | "sales">(
-    "revenue"
-  );
+  const [analyticsCadence, setAnalyticsCadence] = useState<
+    "daily" | "weekly" | "monthly"
+  >("daily");
+  const [analyticsChartType, setAnalyticsChartType] = useState<
+    "line" | "bar" | "pie"
+  >("line");
+  const [analyticsMetric, setAnalyticsMetric] = useState<
+    "revenue" | "profit" | "payout" | "sales"
+  >("revenue");
   const [analyticsStartDate, setAnalyticsStartDate] = useState<string>(() => {
     const d = new Date();
     d.setFullYear(d.getFullYear() - 1);
     return toIsoDateInput(d);
   });
-  const [analyticsEndDate, setAnalyticsEndDate] = useState<string>(() => toIsoDateInput(new Date()));
+  const [analyticsEndDate, setAnalyticsEndDate] = useState<string>(() =>
+    toIsoDateInput(new Date())
+  );
 
-  // Daraz-style Product Detail Pop-up Modal
+  // Product Detail Pop-up Modal
   const [detailModalItem, setDetailModalItem] = useState<Souvenir | null>(null);
   const [slideIndex, setSlideIndex] = useState<number>(0);
 
@@ -910,15 +142,23 @@ export default function App() {
   const [reviewingOrder, setReviewingOrder] = useState<Order | null>(null);
   const [reviewRating, setReviewRating] = useState<number>(5);
   const [reviewComment, setReviewComment] = useState<string>("");
-  const [reviewImageFiles, setReviewImageFiles] = useState<FileList | null>(null);
+  const [reviewImageFiles, setReviewImageFiles] = useState<FileList | null>(
+    null
+  );
   const [reviewVideoFile, setReviewVideoFile] = useState<File | null>(null);
   const [submittingReview, setSubmittingReview] = useState<boolean>(false);
   const [reviewStatusMsg, setReviewStatusMsg] = useState<string>("");
 
-  // Seller Subscription & Logical Payment States
-  const [billingCycle, setBillingCycle] = useState<"monthly" | "annual">("monthly");
-  const [checkoutPlan, setCheckoutPlan] = useState<SubscriptionPlan | null>(null);
-  const [paymentMethod, setPaymentMethod] = useState<"bank_slip" | "visa_gateway">("bank_slip");
+  // Seller Subscription & Payment States
+  const [billingCycle, setBillingCycle] = useState<"monthly" | "annual">(
+    "monthly"
+  );
+  const [checkoutPlan, setCheckoutPlan] = useState<SubscriptionPlan | null>(
+    null
+  );
+  const [paymentMethod, setPaymentMethod] = useState<
+    "bank_slip" | "visa_gateway"
+  >("bank_slip");
   const [paymentRefNo, setPaymentRefNo] = useState("");
   const [slipFile, setSlipFile] = useState<File | null>(null);
   const [slipPreviewUrl, setSlipPreviewUrl] = useState<string>("");
@@ -933,7 +173,8 @@ export default function App() {
   const [showChangePlanModal, setShowChangePlanModal] = useState(false);
 
   // Admin Slip Preview Modal
-  const [viewingSlipReq, setViewingSlipReq] = useState<SubscriptionRequest | null>(null);
+  const [viewingSlipReq, setViewingSlipReq] =
+    useState<SubscriptionRequest | null>(null);
 
   // Profile Modal & Edit States
   const [showProfileModal, setShowProfileModal] = useState(false);
@@ -946,9 +187,11 @@ export default function App() {
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileStatusMsg, setProfileStatusMsg] = useState("");
 
-  // Buyer Notifications (Orders only)
+  // Buyer Notifications
   const [showNotifications, setShowNotifications] = useState(false);
-  const [readNotificationIds, setReadNotificationIds] = useState<Record<string, boolean>>({});
+  const [readNotificationIds, setReadNotificationIds] = useState<
+    Record<string, boolean>
+  >({});
 
   // Order-Linked Chat States
   const [showChatDrawer, setShowChatDrawer] = useState(false);
@@ -966,7 +209,6 @@ export default function App() {
   const [authTab, setAuthTab] = useState<"login" | "register">("login");
   const [selectedRole, setSelectedRole] = useState<"buyer" | "seller">("buyer");
   const [isAdminLogin, setIsAdminLogin] = useState(false);
-
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [fullName, setFullName] = useState("");
@@ -974,7 +216,6 @@ export default function App() {
   const [phone, setPhone] = useState("");
   const [city, setCity] = useState("");
   const [agreedOffPlatform, setAgreedOffPlatform] = useState(false);
-
   const [authError, setAuthError] = useState("");
   const [authSuccess, setAuthSuccess] = useState("");
   const [authBusy, setAuthBusy] = useState(false);
@@ -1013,7 +254,9 @@ export default function App() {
   const [editProdDesc, setEditProdDesc] = useState("");
   const [editExistingImages, setEditExistingImages] = useState<string[]>([]);
   const [editCoverIdx, setEditCoverIdx] = useState<number>(0);
-  const [editNewImageFiles, setEditNewImageFiles] = useState<FileList | null>(null);
+  const [editNewImageFiles, setEditNewImageFiles] = useState<FileList | null>(
+    null
+  );
   const [editNewVideoFile, setEditNewVideoFile] = useState<File | null>(null);
   const [editHotelDelivery, setEditHotelDelivery] = useState(true);
   const [savingEditProduct, setSavingEditProduct] = useState(false);
@@ -1033,7 +276,9 @@ export default function App() {
       profile.subscription_tier
     ) {
       merged[profile.id] = profile.subscription_tier;
-      if (profile.shop_name) merged[profile.shop_name.toLowerCase()] = profile.subscription_tier;
+      if (profile.shop_name) {
+        merged[profile.shop_name.toLowerCase()] = profile.subscription_tier;
+      }
     }
     return merged;
   }, [sellerTiersMap, subscriptionRequests, profile]);
@@ -1041,7 +286,8 @@ export default function App() {
   function getSellerPlanForItem(item: Souvenir): SubscriptionPlan | null {
     const tier =
       (item.seller_id && effectiveSellerTierLookup[item.seller_id]) ||
-      (item.artisan_name && effectiveSellerTierLookup[item.artisan_name.toLowerCase()]) ||
+      (item.artisan_name &&
+        effectiveSellerTierLookup[item.artisan_name.toLowerCase()]) ||
       null;
     return getPlanById(tier);
   }
@@ -1084,7 +330,10 @@ export default function App() {
   }, [souvenirs, promoMap]);
 
   const ratingStatsMap = useMemo(() => {
-    const grouped: Record<string, { sum: number; count: number; items: ProductReview[] }> = {};
+    const grouped: Record<
+      string,
+      { sum: number; count: number; items: ProductReview[] }
+    > = {};
     for (const r of reviews) {
       if (!r.souvenir_id) continue;
       if (!grouped[r.souvenir_id]) {
@@ -1094,8 +343,10 @@ export default function App() {
       grouped[r.souvenir_id].count += 1;
       grouped[r.souvenir_id].items.push(r);
     }
-
-    const result: Record<string, { avg: number; count: number; items: ProductReview[] }> = {};
+    const result: Record<
+      string,
+      { avg: number; count: number; items: ProductReview[] }
+    > = {};
     for (const key of Object.keys(grouped)) {
       const g = grouped[key];
       result[key] = {
@@ -1132,7 +383,10 @@ export default function App() {
         next[idx] = { ...next[idx], quantity: nextQty };
         return next;
       }
-      return [...prev, { souvenir: item, quantity: Math.min(maxStock, Math.max(1, qtyToAdd)) }];
+      return [
+        ...prev,
+        { souvenir: item, quantity: Math.min(maxStock, Math.max(1, qtyToAdd)) },
+      ];
     });
   }
 
@@ -1171,8 +425,14 @@ export default function App() {
       setCartCheckoutMsg("Your cart is empty.");
       return;
     }
-    if (!cartTouristName.trim() || !cartTouristContact.trim() || !cartHotelName.trim()) {
-      setCartCheckoutMsg("Please enter your Name, Contact/WhatsApp, and Hotel Name.");
+    if (
+      !cartTouristName.trim() ||
+      !cartTouristContact.trim() ||
+      !cartHotelName.trim()
+    ) {
+      setCartCheckoutMsg(
+        "Please enter your Name, Contact/WhatsApp, and Hotel Name."
+      );
       return;
     }
     if (cartPaymentMethod === "card") {
@@ -1192,7 +452,6 @@ export default function App() {
 
     setPlacingCartOrders(true);
     setCartCheckoutMsg("");
-
     try {
       const paymentTag =
         cartPaymentMethod === "card"
@@ -1214,7 +473,9 @@ export default function App() {
           tourist_contact: cartTouristContact.trim(),
           hotel_name: cartHotelName.trim(),
           room_number: cartRoomNumber.trim(),
-          delivery_notes: [cartDeliveryNotes.trim(), paymentTag].filter(Boolean).join(" • "),
+          delivery_notes: [cartDeliveryNotes.trim(), paymentTag]
+            .filter(Boolean)
+            .join(" • "),
           status: cartPaymentMethod === "card" ? "Paid & Confirmed" : "Pending",
         };
       });
@@ -1241,15 +502,16 @@ export default function App() {
     }
   }
 
-  // Keepsake Memory / Testimonial Submit
+  // Keepsake Memory / Guest Testimonial Submit (English)
   function handleAddKeepsakeMemory(e: React.FormEvent) {
     e.preventDefault();
     setMemMsg("");
     if (!memName.trim() || !memNote.trim()) {
-      setMemMsg("කරුණාකර ඔබේ නම සහ ලංකාව ගැන සමරු සටහන ඇතුළත් කරන්න.");
+      setMemMsg(
+        "Please enter your name and your Sri Lanka keepsake memory note."
+      );
       return;
     }
-
     const newItem: KeepsakeMemory = {
       id: `mem_${Date.now()}`,
       name: memName.trim(),
@@ -1258,7 +520,6 @@ export default function App() {
       memoryNote: memNote.trim(),
       created_at: new Date().toISOString(),
     };
-
     const nextList = [newItem, ...memories].slice(0, 10);
     setMemories(nextList);
     writeLocalMemories(nextList);
@@ -1266,20 +527,28 @@ export default function App() {
     setMemCountry("");
     setMemPlace("");
     setMemNote("");
-    setMemMsg("ඔබේ සුන්දර මතක සටහන සාර්ථකව එකතු කරන ලදී!");
+    setMemMsg("Thank you! Your Sri Lanka keepsake memory has been added.");
   }
 
-  // Analytics Computation (Supports up to 10 years range, Daily/Weekly/Monthly, Seller & Admin)
+  // Analytics Computation (10 years range, Daily/Weekly/Monthly, Seller & Admin)
   const analyticsData = useMemo(() => {
     const now = new Date();
-    const tenYearsAgo = new Date(now.getFullYear() - 10, now.getMonth(), now.getDate());
+    const tenYearsAgo = new Date(
+      now.getFullYear() - 10,
+      now.getMonth(),
+      now.getDate()
+    );
     const minAllowedIso = toIsoDateInput(tenYearsAgo);
     const maxAllowedIso = toIsoDateInput(now);
 
     const startIso =
-      analyticsStartDate && analyticsStartDate >= minAllowedIso ? analyticsStartDate : minAllowedIso;
+      analyticsStartDate && analyticsStartDate >= minAllowedIso
+        ? analyticsStartDate
+        : minAllowedIso;
     const endIso =
-      analyticsEndDate && analyticsEndDate <= maxAllowedIso ? analyticsEndDate : maxAllowedIso;
+      analyticsEndDate && analyticsEndDate <= maxAllowedIso
+        ? analyticsEndDate
+        : maxAllowedIso;
 
     const startTime = new Date(`${startIso}T00:00:00`).getTime();
     const endTime = new Date(`${endIso}T23:59:59`).getTime();
@@ -1293,7 +562,6 @@ export default function App() {
           )?.plan_tier
         )
       : null;
-
     const commissionRate = isSeller
       ? (sellerPlan?.commissionPercent ?? 10) / 100
       : 0.15;
@@ -1318,7 +586,6 @@ export default function App() {
       const validDate = isNaN(d.getTime()) ? now : d;
       let key = toIsoDateInput(validDate);
       let label = key;
-
       if (analyticsCadence === "weekly") {
         key = getWeekStartKey(validDate);
         label = `Wk ${key}`;
@@ -1343,7 +610,6 @@ export default function App() {
         profit: 0,
         payout: 0,
       };
-
       existing.salesCount += qty;
       existing.revenue += gross;
       existing.profit += profitVal;
@@ -1351,7 +617,9 @@ export default function App() {
       bucketMap.set(key, existing);
     }
 
-    const series = Array.from(bucketMap.values()).sort((a, b) => a.key.localeCompare(b.key));
+    const series = Array.from(bucketMap.values()).sort((a, b) =>
+      a.key.localeCompare(b.key)
+    );
 
     const totals = series.reduce(
       (acc, b) => {
@@ -1364,7 +632,6 @@ export default function App() {
       { salesCount: 0, revenue: 0, profit: 0, payout: 0 }
     );
 
-    // Category breakdown for Pie Chart
     const catTotalsMap = new Map<string, number>();
     for (const ord of filteredOrders) {
       const matchedItem = enrichedSouvenirs.find(
@@ -1374,10 +641,12 @@ export default function App() {
       const val = Number(ord.total_price) || 0;
       catTotalsMap.set(catName, (catTotalsMap.get(catName) || 0) + val);
     }
-    const categoryBreakdown = Array.from(catTotalsMap.entries()).map(([name, value]) => ({
-      name,
-      value,
-    }));
+    const categoryBreakdown = Array.from(catTotalsMap.entries()).map(
+      ([name, value]) => ({
+        name,
+        value,
+      })
+    );
 
     return {
       minAllowedIso,
@@ -1427,7 +696,10 @@ export default function App() {
 
     const numericPrice = parseFloat(editProdPrice);
     const numericStock = Math.max(0, parseInt(editProdStock, 10) || 0);
-    const numericDiscount = Math.max(0, Math.min(90, parseFloat(editProdDiscount) || 0));
+    const numericDiscount = Math.max(
+      0,
+      Math.min(90, parseFloat(editProdDiscount) || 0)
+    );
 
     if (!editProdTitle.trim() || isNaN(numericPrice)) {
       setEditProdMsg("Please enter a valid product title and price.");
@@ -1442,15 +714,25 @@ export default function App() {
       if (editNewImageFiles && editNewImageFiles.length > 0) {
         const uploadedNew: string[] = [];
         for (let i = 0; i < Math.min(editNewImageFiles.length, 4); i++) {
-          const url = await uploadMediaFile(editNewImageFiles[i], `edit_img${i + 1}`);
+          const url = await uploadMediaFile(
+            editNewImageFiles[i],
+            `edit_img${i + 1}`
+          );
           uploadedNew.push(url);
         }
         finalImages = [...uploadedNew, ...finalImages].slice(0, 4);
       }
 
-      if (finalImages.length > 1 && editCoverIdx > 0 && editCoverIdx < finalImages.length) {
+      if (
+        finalImages.length > 1 &&
+        editCoverIdx > 0 &&
+        editCoverIdx < finalImages.length
+      ) {
         const chosen = finalImages[editCoverIdx];
-        finalImages = [chosen, ...finalImages.filter((_, idx) => idx !== editCoverIdx)];
+        finalImages = [
+          chosen,
+          ...finalImages.filter((_, idx) => idx !== editCoverIdx),
+        ];
       }
 
       let finalVideoUrl = editingProduct.video_url || "";
@@ -1491,13 +773,16 @@ export default function App() {
         return;
       }
 
-      setEditProdMsg("Changes saved! Sent to Admin for approval before going live.");
+      setEditProdMsg(
+        "Changes saved! Sent to Admin for approval before going live."
+      );
       await loadSouvenirs();
       setTimeout(() => {
         setEditingProduct(null);
       }, 900);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Failed to update product";
+      const msg =
+        err instanceof Error ? err.message : "Failed to update product";
       setEditProdMsg("Error: " + msg);
     } finally {
       setSavingEditProduct(false);
@@ -1535,7 +820,6 @@ export default function App() {
       setReviewStatusMsg("Could not link this order to a product listing.");
       return;
     }
-
     if (reviewRating < 1 || reviewRating > 5) {
       setReviewStatusMsg("Please select a star rating between 1 and 5.");
       return;
@@ -1543,17 +827,22 @@ export default function App() {
 
     setSubmittingReview(true);
     setReviewStatusMsg("Uploading media and saving review...");
-
     try {
       const existing = reviews.find(
-        (r) => r.order_id === reviewingOrder.id && r.buyer_id === session.user.id
+        (r) =>
+          r.order_id === reviewingOrder.id && r.buyer_id === session.user.id
       );
 
-      let finalImageUrls: string[] = existing?.image_urls ? [...existing.image_urls] : [];
+      let finalImageUrls: string[] = existing?.image_urls
+        ? [...existing.image_urls]
+        : [];
       if (reviewImageFiles && reviewImageFiles.length > 0) {
         const uploadedImgs: string[] = [];
         for (let i = 0; i < Math.min(reviewImageFiles.length, 3); i++) {
-          const url = await uploadMediaFile(reviewImageFiles[i], `rev_img_${i + 1}`);
+          const url = await uploadMediaFile(
+            reviewImageFiles[i],
+            `rev_img_${i + 1}`
+          );
           uploadedImgs.push(url);
         }
         finalImageUrls = uploadedImgs;
@@ -1566,7 +855,6 @@ export default function App() {
 
       const buyerLabel =
         profile.full_name || reviewingOrder.tourist_name || "Verified Buyer";
-
       const reviewRecord: ProductReview = {
         id: existing ? existing.id : `rev_${Date.now()}`,
         souvenir_id: targetSouvenirId,
@@ -1612,14 +900,19 @@ export default function App() {
         await loadProductReviews();
       } else {
         const currentLocal = readLocalReviews().filter(
-          (r) => !(r.order_id === reviewingOrder.id && r.buyer_id === session.user.id)
+          (r) =>
+            !(
+              r.order_id === reviewingOrder.id && r.buyer_id === session.user.id
+            )
         );
         const updatedLocal = [reviewRecord, ...currentLocal];
         writeLocalReviews(updatedLocal);
         setReviews(updatedLocal);
       }
 
-      setReviewStatusMsg("Thank you! Your rating and review are now visible in the product pop-up.");
+      setReviewStatusMsg(
+        "Thank you! Your rating and review are now visible in the product pop-up."
+      );
       setTimeout(() => {
         setReviewingOrder(null);
       }, 900);
@@ -1633,7 +926,9 @@ export default function App() {
 
   function toggleGiftBoxCategoryTag(catName: string) {
     setGiftBoxIncludedCats((prev) =>
-      prev.includes(catName) ? prev.filter((c) => c !== catName) : [...prev, catName]
+      prev.includes(catName)
+        ? prev.filter((c) => c !== catName)
+        : [...prev, catName]
     );
   }
 
@@ -1658,7 +953,10 @@ export default function App() {
     setShowProfileModal(true);
   }
 
-  function openAuth(tab: "login" | "register", roleChoice: "buyer" | "seller" = "buyer") {
+  function openAuth(
+    tab: "login" | "register",
+    roleChoice: "buyer" | "seller" = "buyer"
+  ) {
     setIsAdminLogin(false);
     setAuthTab(tab);
     setSelectedRole(roleChoice);
@@ -1673,7 +971,6 @@ export default function App() {
         .from("product_reviews")
         .select("*")
         .order("created_at", { ascending: false });
-
       if (!error && data) {
         const dbList = data as ProductReview[];
         setReviews(dbList);
@@ -1693,7 +990,6 @@ export default function App() {
         .from("subscription_requests")
         .select("*")
         .order("created_at", { ascending: false });
-
       if (!error && data) {
         const dbList = data as SubscriptionRequest[];
         const mergedMap = new Map<string, SubscriptionRequest>();
@@ -1704,7 +1000,8 @@ export default function App() {
           }
         });
         const combined = Array.from(mergedMap.values()).sort(
-          (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+          (a, b) =>
+            new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
         );
         setSubscriptionRequests(combined);
         writeLocalRequests(combined);
@@ -1746,7 +1043,10 @@ export default function App() {
     }
   }
 
-  async function uploadSlipWithFallback(file: File, prefix: string): Promise<string> {
+  async function uploadSlipWithFallback(
+    file: File,
+    prefix: string
+  ): Promise<string> {
     try {
       const storageUrl = await uploadMediaFile(file, prefix);
       return storageUrl;
@@ -1765,7 +1065,9 @@ export default function App() {
 
     if (paymentMethod === "bank_slip") {
       if (!slipFile) {
-        setPaymentMsg("Please select your Bank Transfer / Deposit Slip (Image or PDF).");
+        setPaymentMsg(
+          "Please select your Bank Transfer / Deposit Slip (Image or PDF)."
+        );
         return;
       }
       if (!paymentRefNo.trim()) {
@@ -1835,14 +1137,15 @@ export default function App() {
           subscription_billing: billingCycle,
           subscription_status: "pending" as const,
         };
-
-        await supabase.from("profiles").update(profilePatch).eq("id", session.user.id);
+        await supabase
+          .from("profiles")
+          .update(profilePatch)
+          .eq("id", session.user.id);
 
         setProfile({
           ...profile,
           ...profilePatch,
         });
-
         setCheckoutPlan(null);
         setShowChangePlanModal(false);
       } catch (err: unknown) {
@@ -1856,22 +1159,27 @@ export default function App() {
 
     if (cardStep === "details") {
       if (!cardHolderName.trim() || cardHolderName.trim().length < 3) {
-        setPaymentMsg("Please enter the Cardholder's full name as printed on the card.");
+        setPaymentMsg(
+          "Please enter the Cardholder's full name as printed on the card."
+        );
         return;
       }
       if (!passesLuhnCheck(cardNumber)) {
-        setPaymentMsg("Invalid card number. Please check the 16-digit Visa / MasterCard number.");
+        setPaymentMsg(
+          "Invalid card number. Please check the 16-digit Visa / MasterCard number."
+        );
         return;
       }
       if (!isValidExpiry(cardExpiry)) {
-        setPaymentMsg("Card expiry date is invalid or expired (use MM/YY).");
+        setPaymentMsg(
+          "Card expiry date is invalid or expired (use MM/YY)."
+        );
         return;
       }
       if (!/^\d{3,4}$/.test(cardCvv.trim())) {
         setPaymentMsg("Please enter a valid 3 or 4 digit CVV security code.");
         return;
       }
-
       setCardStep("otp");
       setCardOtpInput("");
       setPaymentMsg("");
@@ -1879,7 +1187,9 @@ export default function App() {
     }
 
     if (!/^\d{6}$/.test(cardOtpInput.trim())) {
-      setPaymentMsg("Please enter the 6-digit One-Time Password (OTP) sent to your mobile.");
+      setPaymentMsg(
+        "Please enter the 6-digit One-Time Password (OTP) sent to your mobile."
+      );
       return;
     }
 
@@ -1889,7 +1199,9 @@ export default function App() {
 
       const brand = detectCardBrand(cardNumber);
       const last4 = cardNumber.replace(/\D/g, "").slice(-4);
-      const authCode = `${brand}-${last4}-${Math.floor(100000 + Math.random() * 900000)}`;
+      const authCode = `${brand}-${last4}-${Math.floor(
+        100000 + Math.random() * 900000
+      )}`;
 
       const approvedReq: SubscriptionRequest = {
         id: `subreq_${Date.now()}`,
@@ -1907,21 +1219,23 @@ export default function App() {
         created_at: new Date().toISOString(),
       };
 
-      const { error: reqErr } = await supabase.from("subscription_requests").insert([
-        {
-          seller_id: approvedReq.seller_id,
-          seller_name: approvedReq.seller_name,
-          shop_name: approvedReq.shop_name,
-          seller_email: approvedReq.seller_email,
-          plan_tier: approvedReq.plan_tier,
-          billing_cycle: approvedReq.billing_cycle,
-          amount_lkr: approvedReq.amount_lkr,
-          payment_method: approvedReq.payment_method,
-          reference_no: approvedReq.reference_no,
-          slip_url: "",
-          status: "approved",
-        },
-      ]);
+      const { error: reqErr } = await supabase
+        .from("subscription_requests")
+        .insert([
+          {
+            seller_id: approvedReq.seller_id,
+            seller_name: approvedReq.seller_name,
+            shop_name: approvedReq.shop_name,
+            seller_email: approvedReq.seller_email,
+            plan_tier: approvedReq.plan_tier,
+            billing_cycle: approvedReq.billing_cycle,
+            amount_lkr: approvedReq.amount_lkr,
+            payment_method: approvedReq.payment_method,
+            reference_no: approvedReq.reference_no,
+            slip_url: "",
+            status: "approved",
+          },
+        ]);
 
       const currentLocal = readLocalRequests();
       const updatedLocal = [approvedReq, ...currentLocal];
@@ -1947,14 +1261,15 @@ export default function App() {
         subscription_billing: billingCycle,
         subscription_status: "active" as const,
       };
-
-      await supabase.from("profiles").update(profilePatch).eq("id", session.user.id);
+      await supabase
+        .from("profiles")
+        .update(profilePatch)
+        .eq("id", session.user.id);
 
       setProfile({
         ...profile,
         ...profilePatch,
       });
-
       setCheckoutPlan(null);
       setShowChangePlanModal(false);
     } finally {
@@ -1975,7 +1290,6 @@ export default function App() {
       item.id === req.id ? { ...item, status: decision } : item
     );
     writeLocalRequests(updatedLocal);
-
     if (!error) {
       await loadSubscriptionRequests();
     } else {
@@ -2006,17 +1320,23 @@ export default function App() {
 
   const chatThreads = useMemo(() => {
     if (!session?.user || !profile) return [];
-
     if (profile.role === "buyer") {
       const mine = orders.filter((o) => o.buyer_id === session.user.id);
       const map = new Map<
         string,
-        { key: string; peerName: string; itemTitle: string; hotelName: string; status: string }
+        {
+          key: string;
+          peerName: string;
+          itemTitle: string;
+          hotelName: string;
+          status: string;
+        }
       >();
-
       for (const o of mine) {
         const sellerLabel = o.artisan_name || "Order Seller";
-        const key = `${o.buyer_id || session.user.id}__${o.seller_id || sellerLabel}`;
+        const key = `${o.buyer_id || session.user.id}__${
+          o.seller_id || sellerLabel
+        }`;
         if (!map.has(key)) {
           map.set(key, {
             key,
@@ -2029,18 +1349,23 @@ export default function App() {
       }
       return Array.from(map.values());
     }
-
     if (profile.role === "seller") {
       const mine = orders.filter(
         (o) =>
           o.seller_id === session.user.id ||
-          (profile.shop_name && o.artisan_name.toLowerCase() === profile.shop_name.toLowerCase())
+          (profile.shop_name &&
+            o.artisan_name.toLowerCase() === profile.shop_name.toLowerCase())
       );
       const map = new Map<
         string,
-        { key: string; peerName: string; itemTitle: string; hotelName: string; status: string }
+        {
+          key: string;
+          peerName: string;
+          itemTitle: string;
+          hotelName: string;
+          status: string;
+        }
       >();
-
       for (const o of mine) {
         const buyerLabel = o.tourist_name || "Order Buyer";
         const key = `${o.buyer_id || buyerLabel}__${
@@ -2058,7 +1383,6 @@ export default function App() {
       }
       return Array.from(map.values());
     }
-
     return [];
   }, [orders, profile, session]);
 
@@ -2078,13 +1402,14 @@ export default function App() {
     if (!profile || !selectedThreadKey) return;
     const trimmed = chatDraft.trim();
     if (!trimmed) return;
-
-    const nowLabel = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    const nowLabel = new Date().toLocaleTimeString([], {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
     const senderName =
       profile.role === "seller"
         ? profile.shop_name || profile.full_name || "Seller"
         : profile.full_name || "Buyer";
-
     const msg: ChatMessage = {
       id: `m-${Date.now()}`,
       thread_key: selectedThreadKey,
@@ -2093,7 +1418,6 @@ export default function App() {
       text: trimmed,
       time: nowLabel,
     };
-
     setChatMessages((prev) => [...prev, msg]);
     setChatDraft("");
   }
@@ -2102,7 +1426,8 @@ export default function App() {
     const map: Record<string, number> = {};
     for (const ord of orders) {
       if (ord.souvenir_id) {
-        map[ord.souvenir_id] = (map[ord.souvenir_id] || 0) + (ord.quantity || 1);
+        map[ord.souvenir_id] =
+          (map[ord.souvenir_id] || 0) + (ord.quantity || 1);
       }
     }
     return map;
@@ -2121,13 +1446,16 @@ export default function App() {
     }));
   }, [orders, session]);
 
-  const unreadCount = buyerOrderNotifications.filter((n) => !readNotificationIds[n.id]).length;
+  const unreadCount = buyerOrderNotifications.filter(
+    (n) => !readNotificationIds[n.id]
+  ).length;
 
   useEffect(() => {
     const rootEl = containerRef.current;
     if (!rootEl) return;
-
-    const targets = Array.from(rootEl.querySelectorAll<HTMLElement>("[data-scroll-reveal]"));
+    const targets = Array.from(
+      rootEl.querySelectorAll<HTMLElement>("[data-scroll-reveal]")
+    );
     if (targets.length === 0) return;
 
     const revealIfInView = (el: HTMLElement) => {
@@ -2193,7 +1521,6 @@ export default function App() {
         .from("souvenirs")
         .select("*")
         .order("created_at", { ascending: false });
-
       if (error) {
         setDataNotice("");
         return;
@@ -2212,7 +1539,6 @@ export default function App() {
         .from("orders")
         .select("*")
         .order("created_at", { ascending: false });
-
       if (!error && data) {
         setOrders(data);
       }
@@ -2232,7 +1558,6 @@ export default function App() {
         .slice(0, 20) || "file";
 
     const fileName = `${prefix}_${Date.now()}_${safeName}${ext}`;
-
     const { data, error } = await supabase.storage
       .from("ceylonmemo-media")
       .upload(fileName, file, {
@@ -2252,30 +1577,32 @@ export default function App() {
     if (!urlData?.publicUrl) {
       throw new Error("Failed to get public URL.");
     }
-
     return urlData.publicUrl;
   }
 
   async function handleSaveProfile(e: React.FormEvent) {
     e.preventDefault();
     if (!session?.user || !profile) return;
-
     setSavingProfile(true);
     setProfileStatusMsg("");
-
     try {
       let finalAvatar = editAvatarUrl.trim();
       if (avatarFile) {
-        finalAvatar = await uploadMediaFile(avatarFile, `avatar_${profile.role}`);
+        finalAvatar = await uploadMediaFile(
+          avatarFile,
+          `avatar_${profile.role}`
+        );
       }
 
       const basePayload = {
         full_name: editFullName.trim(),
-        shop_name: profile.role === "seller" ? editShopName.trim() : profile.shop_name || "",
+        shop_name:
+          profile.role === "seller"
+            ? editShopName.trim()
+            : profile.shop_name || "",
         phone: editPhone.trim(),
         city: editCity.trim(),
       };
-
       const fullPayload = {
         ...basePayload,
         avatar_url: finalAvatar,
@@ -2411,6 +1738,7 @@ export default function App() {
             agreed_off_platform: true,
           },
         ]);
+
         if (!insertErr) {
           setProfile(newProfile);
           hydrateProfileForm(newProfile);
@@ -2501,7 +1829,9 @@ export default function App() {
 
       if (authTab === "register") {
         if (!fullName.trim() || !phone.trim()) {
-          setAuthError("Please enter your Full Name and WhatsApp / Phone number.");
+          setAuthError(
+            "Please enter your Full Name and WhatsApp / Phone number."
+          );
           return;
         }
         if (selectedRole === "seller" && !shopName.trim()) {
@@ -2614,8 +1944,8 @@ export default function App() {
   async function handleCompleteSocialProfile(e: React.FormEvent) {
     e.preventDefault();
     setAuthError("");
-
     if (!session?.user) return;
+
     if (!fullName.trim() || !phone.trim()) {
       setAuthError("Please enter your Full Name and WhatsApp / Phone number.");
       return;
@@ -2657,6 +1987,7 @@ export default function App() {
           agreed_off_platform: true,
         },
       ]);
+
       if (error) {
         setAuthError("Could not save profile: " + error.message);
       } else {
@@ -2694,13 +2025,16 @@ export default function App() {
   async function handleAddSouvenir(e: React.FormEvent) {
     e.preventDefault();
     setStatusMsg("");
-
     if (!session?.user || !profile) return;
 
     const activePlan =
-      profile.subscription_status === "active" ? getPlanById(profile.subscription_tier) : null;
+      profile.subscription_status === "active"
+        ? getPlanById(profile.subscription_tier)
+        : null;
     if (!activePlan) {
-      setStatusMsg("Your Seller Subscription Plan must be approved by Admin before listing items.");
+      setStatusMsg(
+        "Your Seller Subscription Plan must be approved by Admin before listing items."
+      );
       return;
     }
 
@@ -2718,7 +2052,8 @@ export default function App() {
     const currentCount = souvenirs.filter(
       (s) =>
         s.seller_id === session.user.id ||
-        (profile.shop_name && s.artisan_name.toLowerCase() === profile.shop_name.toLowerCase())
+        (profile.shop_name &&
+          s.artisan_name.toLowerCase() === profile.shop_name.toLowerCase())
     ).length;
 
     if (activePlan.maxItems !== null && currentCount >= activePlan.maxItems) {
@@ -2730,16 +2065,23 @@ export default function App() {
 
     const numericPrice = parseFloat(price);
     const numericStock = parseInt(stockQty, 10) || 1;
-    const numericDiscount = Math.max(0, Math.min(90, parseFloat(discountPercent) || 0));
+    const numericDiscount = Math.max(
+      0,
+      Math.min(90, parseFloat(discountPercent) || 0)
+    );
     const finalShopName = (artisanName || profile?.shop_name || "").trim();
 
     if (!title.trim() || !finalShopName || isNaN(numericPrice)) {
       setStatusMsg("Please fill in Title, Price, and Artisan/Shop Name.");
       return;
     }
-
-    if (category === "Curated Gift Boxes" && giftBoxIncludedCats.length === 0) {
-      setStatusMsg("Please select at least 1 category included in this Curated Gift Box.");
+    if (
+      category === "Curated Gift Boxes" &&
+      giftBoxIncludedCats.length === 0
+    ) {
+      setStatusMsg(
+        "Please select at least 1 category included in this Curated Gift Box."
+      );
       return;
     }
 
@@ -2751,14 +2093,17 @@ export default function App() {
       if (imageFiles && imageFiles.length > 0) {
         const count = Math.min(imageFiles.length, 4);
         const orderedIndices: number[] = [];
-        const safeCover = coverPhotoIndex >= 0 && coverPhotoIndex < count ? coverPhotoIndex : 0;
+        const safeCover =
+          coverPhotoIndex >= 0 && coverPhotoIndex < count ? coverPhotoIndex : 0;
         orderedIndices.push(safeCover);
         for (let i = 0; i < count; i++) {
           if (i !== safeCover) orderedIndices.push(i);
         }
-
         for (const idx of orderedIndices) {
-          const url = await uploadMediaFile(imageFiles[idx], `img${uploadedImageUrls.length + 1}`);
+          const url = await uploadMediaFile(
+            imageFiles[idx],
+            `img${uploadedImageUrls.length + 1}`
+          );
           uploadedImageUrls.push(url);
         }
       }
@@ -2828,7 +2173,9 @@ export default function App() {
         setImageFiles(null);
         setCoverPhotoIndex(0);
         setVideoFile(null);
-        setStatusMsg(`Product listed under ${activePlan.name}! (${activePlan.approvalSla})`);
+        setStatusMsg(
+          `Product listed under ${activePlan.name}! (${activePlan.approvalSla})`
+        );
         loadSouvenirs();
       }
     } catch (err: unknown) {
@@ -2875,12 +2222,14 @@ export default function App() {
         title="Open product pop-up & customer reviews"
       >
         <span style={{ color: "#eab308" }}>{hasReviews ? "★" : "☆"}</span>
-        <span>{hasReviews ? `${stat.avg.toFixed(1)} (${stat.count})` : "New (0)"}</span>
+        <span>
+          {hasReviews ? `${stat.avg.toFixed(1)} (${stat.count})` : "New (0)"}
+        </span>
       </button>
     );
   }
 
-  // Reusable 3-Column Category Card Grid (used on both Landing Page & Buyer Page)
+  // Reusable 3-Column Category Card Grid (Landing Page & Buyer Page)
   function renderThreeColCategoryGrid(
     onSelectCategory: (catName: string) => void,
     accentColor = "#0f5278",
@@ -2893,7 +2242,6 @@ export default function App() {
           const countInCat = enrichedSouvenirs.filter(
             (s) => s.is_verified && s.category === catObj.name
           ).length;
-
           return (
             <div
               key={catObj.name}
@@ -2912,7 +2260,13 @@ export default function App() {
               }}
             >
               <div>
-                <div style={{ position: "relative", height: "145px", overflow: "hidden" }}>
+                <div
+                  style={{
+                    position: "relative",
+                    height: "145px",
+                    overflow: "hidden",
+                  }}
+                >
                   <img
                     src={catObj.imageUrl}
                     alt={catObj.name}
@@ -2951,7 +2305,13 @@ export default function App() {
                   >
                     {catObj.name}
                   </div>
-                  <div style={{ fontSize: "11px", color: "#64748b", marginBottom: "8px" }}>
+                  <div
+                    style={{
+                      fontSize: "11px",
+                      color: "#64748b",
+                      marginBottom: "8px",
+                    }}
+                  >
                     {catObj.examples}
                   </div>
 
@@ -3002,10 +2362,9 @@ export default function App() {
     );
   }
 
-  // Sri Lanka Keepsake Memory Form + 2-Column Grid of Latest 10 Memories
+  // Sri Lanka Keepsake Memory Form + 2-Column Grid of Latest 10 Memories (English)
   function renderSriLankaKeepsakeSection() {
     const latestTen = memories.slice(0, 10);
-
     return (
       <section
         data-scroll-reveal=""
@@ -3022,11 +2381,11 @@ export default function App() {
       >
         <div style={{ textAlign: "center", marginBottom: "16px" }}>
           <h2 style={{ margin: "0 0 6px", color: "#0f5278", fontSize: "21px" }}>
-            ලංකාව ගැන ඔබේ සුන්දර මතකය සමරු සටහනක් තියන්න
+            Leave a Keepsake Memory of Sri Lanka
           </h2>
           <p style={{ margin: 0, fontSize: "13px", color: "#475569" }}>
-            Leave a keepsake memory of Sri Lanka — your favorite moment, hotel stay, or island
-            experience (Latest 10 memories shown in a 2-column grid).
+            Share your favorite moment, hotel stay, or island experience — the
+            latest 10 guest memories are featured below.
           </p>
         </div>
 
@@ -3043,10 +2402,16 @@ export default function App() {
             gap: "9px",
           }}
         >
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "8px" }}>
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+              gap: "8px",
+            }}
+          >
             <input
               type="text"
-              placeholder="ඔබේ නම / Your Name *"
+              placeholder="Your Name *"
               value={memName}
               onChange={(e) => setMemName(e.target.value)}
               style={compactInputStyle}
@@ -3066,17 +2431,25 @@ export default function App() {
               style={compactInputStyle}
             />
           </div>
-
           <textarea
             rows={2}
-            placeholder="ලංකාව ගැන ඔබේ සුන්දර මතකය මෙහි ලියන්න... (Write your sweet memory of Sri Lanka)"
+            placeholder="Write your favorite memory or keepsake note from Sri Lanka... *"
             value={memNote}
             onChange={(e) => setMemNote(e.target.value)}
             style={compactInputStyle}
           />
-
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
-            <span style={{ fontSize: "12px", color: "#0369a1", fontWeight: "bold" }}>
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              flexWrap: "wrap",
+              gap: "8px",
+            }}
+          >
+            <span
+              style={{ fontSize: "12px", color: "#0369a1", fontWeight: "bold" }}
+            >
               Showing {latestTen.length} / 10 latest memories
             </span>
             <button
@@ -3096,9 +2469,14 @@ export default function App() {
               ✦ Save Keepsake Memory
             </button>
           </div>
-
           {memMsg && (
-            <div style={{ fontSize: "12.5px", fontWeight: "bold", color: "#15803d" }}>
+            <div
+              style={{
+                fontSize: "12.5px",
+                fontWeight: "bold",
+                color: memMsg.startsWith("Please") ? "#991b1b" : "#15803d",
+              }}
+            >
               {memMsg}
             </div>
           )}
@@ -3128,7 +2506,9 @@ export default function App() {
                   flexWrap: "wrap",
                 }}
               >
-                <strong style={{ fontSize: "14px", color: "#0f5278" }}>{m.name}</strong>
+                <strong style={{ fontSize: "14px", color: "#0f5278" }}>
+                  {m.name}
+                </strong>
                 <span
                   style={{
                     backgroundColor: "#e0f2fe",
@@ -3163,7 +2543,6 @@ export default function App() {
   // Cart Pop-up Modal (Adjust Quantity +/- , Remove, and Checkout/Payment)
   function renderCartPopUpModal() {
     if (!showCartModal) return null;
-
     return (
       <div
         onClick={() => setShowCartModal(false)}
@@ -3209,7 +2588,8 @@ export default function App() {
                 {totalCartUnits === 1 ? "item" : "items"})
               </div>
               <div style={{ fontSize: "12px", color: "#bbf7d0" }}>
-                Subtotal: <strong>LKR {cartSubtotalLkr.toLocaleString()}</strong>
+                Subtotal:{" "}
+                <strong>LKR {cartSubtotalLkr.toLocaleString()}</strong>
               </div>
             </div>
             <button
@@ -3229,7 +2609,9 @@ export default function App() {
             </button>
           </div>
 
-          <div style={{ padding: "16px 18px", maxHeight: "82vh", overflowY: "auto" }}>
+          <div
+            style={{ padding: "16px 18px", maxHeight: "82vh", overflowY: "auto" }}
+          >
             {cartItems.length === 0 ? (
               <div
                 style={{
@@ -3242,15 +2624,22 @@ export default function App() {
                   color: BUYER_THEME.text,
                 }}
               >
-                Your cart is currently empty. Add souvenirs or curated gift boxes to order.
+                Your cart is currently empty. Add souvenirs or curated gift boxes
+                to order.
               </div>
             ) : (
               <>
-                <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginBottom: "14px" }}>
+                <div
+                  style={{
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "8px",
+                    marginBottom: "14px",
+                  }}
+                >
                   {cartItems.map(({ souvenir, quantity }) => {
                     const { finalPrice } = getEffectivePrice(souvenir);
                     const lineTotal = finalPrice * quantity;
-
                     return (
                       <div
                         key={souvenir.id}
@@ -3267,16 +2656,34 @@ export default function App() {
                         }}
                       >
                         <div style={{ flex: "1 1 180px" }}>
-                          <div style={{ fontWeight: "bold", fontSize: "13px", color: BUYER_THEME.primaryDark }}>
+                          <div
+                            style={{
+                              fontWeight: "bold",
+                              fontSize: "13px",
+                              color: BUYER_THEME.primaryDark,
+                            }}
+                          >
                             {souvenir.title}
                           </div>
-                          <div style={{ fontSize: "11.5px", color: BUYER_THEME.muted }}>
-                            {souvenir.artisan_name} • LKR {finalPrice.toLocaleString()} each
+                          <div
+                            style={{
+                              fontSize: "11.5px",
+                              color: BUYER_THEME.muted,
+                            }}
+                          >
+                            {souvenir.artisan_name} • LKR{" "}
+                            {finalPrice.toLocaleString()} each
                           </div>
                         </div>
 
                         {/* Quantity +/- Controls */}
-                        <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                        <div
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            gap: "6px",
+                          }}
+                        >
                           <button
                             type="button"
                             onClick={() => updateCartQuantity(souvenir.id, -1)}
@@ -3322,7 +2729,13 @@ export default function App() {
                         </div>
 
                         <div style={{ textAlign: "right" }}>
-                          <div style={{ fontWeight: "bold", fontSize: "13px", color: BUYER_THEME.primaryDark }}>
+                          <div
+                            style={{
+                              fontWeight: "bold",
+                              fontSize: "13px",
+                              color: BUYER_THEME.primaryDark,
+                            }}
+                          >
                             LKR {lineTotal.toLocaleString()}
                           </div>
                           <button
@@ -3358,11 +2771,22 @@ export default function App() {
                     gap: "8px",
                   }}
                 >
-                  <div style={{ fontWeight: "bold", fontSize: "13px", color: BUYER_THEME.primaryDark }}>
+                  <div
+                    style={{
+                      fontWeight: "bold",
+                      fontSize: "13px",
+                      color: BUYER_THEME.primaryDark,
+                    }}
+                  >
                     Hotel Delivery &amp; Payment Details
                   </div>
-
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "1fr 1fr",
+                      gap: "8px",
+                    }}
+                  >
                     <input
                       type="text"
                       placeholder="Your Full Name *"
@@ -3378,8 +2802,13 @@ export default function App() {
                       style={compactInputStyle}
                     />
                   </div>
-
-                  <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr", gap: "8px" }}>
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "2fr 1fr",
+                      gap: "8px",
+                    }}
+                  >
                     <input
                       type="text"
                       placeholder="Hotel / Resort Name in Sri Lanka *"
@@ -3395,7 +2824,6 @@ export default function App() {
                       style={compactInputStyle}
                     />
                   </div>
-
                   <input
                     type="text"
                     placeholder="Delivery instructions (optional)"
@@ -3404,7 +2832,14 @@ export default function App() {
                     style={compactInputStyle}
                   />
 
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px", marginTop: "2px" }}>
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "1fr 1fr",
+                      gap: "8px",
+                      marginTop: "2px",
+                    }}
+                  >
                     <button
                       type="button"
                       onClick={() => setCartPaymentMethod("hotel_cod")}
@@ -3416,7 +2851,9 @@ export default function App() {
                             ? `2px solid ${BUYER_THEME.primaryDark}`
                             : "1px solid #cbd5e1",
                         backgroundColor:
-                          cartPaymentMethod === "hotel_cod" ? BUYER_THEME.accentSoft : "#f8fafc",
+                          cartPaymentMethod === "hotel_cod"
+                            ? BUYER_THEME.accentSoft
+                            : "#f8fafc",
                         color: BUYER_THEME.primaryDark,
                         fontWeight: "bold",
                         fontSize: "12px",
@@ -3436,7 +2873,9 @@ export default function App() {
                             ? `2px solid ${BUYER_THEME.primaryDark}`
                             : "1px solid #cbd5e1",
                         backgroundColor:
-                          cartPaymentMethod === "card" ? BUYER_THEME.accentSoft : "#f8fafc",
+                          cartPaymentMethod === "card"
+                            ? BUYER_THEME.accentSoft
+                            : "#f8fafc",
                         color: BUYER_THEME.primaryDark,
                         fontWeight: "bold",
                         fontSize: "12px",
@@ -3464,16 +2903,26 @@ export default function App() {
                         inputMode="numeric"
                         placeholder="Card Number (e.g. 4532 0151 1283 0366)"
                         value={cartCardNumber}
-                        onChange={(e) => setCartCardNumber(formatCardNumber(e.target.value))}
+                        onChange={(e) =>
+                          setCartCardNumber(formatCardNumber(e.target.value))
+                        }
                         style={compactInputStyle}
                       />
-                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
+                      <div
+                        style={{
+                          display: "grid",
+                          gridTemplateColumns: "1fr 1fr",
+                          gap: "8px",
+                        }}
+                      >
                         <input
                           type="text"
                           inputMode="numeric"
                           placeholder="Expiry (MM/YY)"
                           value={cartCardExpiry}
-                          onChange={(e) => setCartCardExpiry(formatExpiry(e.target.value))}
+                          onChange={(e) =>
+                            setCartCardExpiry(formatExpiry(e.target.value))
+                          }
                           style={compactInputStyle}
                         />
                         <input
@@ -3483,7 +2932,9 @@ export default function App() {
                           placeholder="CVV"
                           value={cartCardCvv}
                           onChange={(e) =>
-                            setCartCardCvv(e.target.value.replace(/\D/g, "").slice(0, 4))
+                            setCartCardCvv(
+                              e.target.value.replace(/\D/g, "").slice(0, 4)
+                            )
                           }
                           style={compactInputStyle}
                         />
@@ -3516,7 +2967,14 @@ export default function App() {
             )}
 
             {cartCheckoutMsg && (
-              <p style={{ marginTop: "10px", fontSize: "12.5px", fontWeight: "bold", color: "#15803d" }}>
+              <p
+                style={{
+                  marginTop: "10px",
+                  fontSize: "12.5px",
+                  fontWeight: "bold",
+                  color: "#15803d",
+                }}
+              >
                 {cartCheckoutMsg}
               </p>
             )}
@@ -3528,14 +2986,24 @@ export default function App() {
 
   // Separate Analytics Window Modal (Seller & Admin - 10-year range, Daily/Weekly/Monthly, Bar/Line/Pie)
   function renderAnalyticsModal() {
-    if (!showAnalyticsModal || !profile || (profile.role !== "seller" && profile.role !== "admin")) {
+    if (
+      !showAnalyticsModal ||
+      !profile ||
+      (profile.role !== "seller" && profile.role !== "admin")
+    ) {
       return null;
     }
 
-    const metricLabelMap: Record<"revenue" | "profit" | "payout" | "sales", string> = {
+    const metricLabelMap: Record<
+      "revenue" | "profit" | "payout" | "sales",
+      string
+    > = {
       revenue: "Revenue (LKR)",
       profit: "Net Profit (LKR)",
-      payout: profile.role === "seller" ? "Seller Payout (LKR)" : "Gross Volume (LKR)",
+      payout:
+        profile.role === "seller"
+          ? "Seller Payout (LKR)"
+          : "Gross Volume (LKR)",
       sales: "Units Sold",
     };
 
@@ -3547,9 +3015,11 @@ export default function App() {
     };
 
     const chartPoints = analyticsData.series;
-    const maxVal = Math.max(1, ...chartPoints.map((p) => getBucketMetricValue(p)));
+    const maxVal = Math.max(
+      1,
+      ...chartPoints.map((p) => getBucketMetricValue(p))
+    );
 
-    // SVG Line / Bar geometry
     const svgW = 620;
     const svgH = 220;
     const padL = 48;
@@ -3570,18 +3040,28 @@ export default function App() {
     });
 
     const linePath = coords
-      .map((c, idx) => `${idx === 0 ? "M" : "L"} ${c.x.toFixed(1)} ${c.y.toFixed(1)}`)
+      .map(
+        (c, idx) => `${idx === 0 ? "M" : "L"} ${c.x.toFixed(1)} ${c.y.toFixed(1)}`
+      )
       .join(" ");
 
     const areaPath =
       coords.length > 0
-        ? `${linePath} L ${coords[coords.length - 1].x.toFixed(1)} ${(padT + plotH).toFixed(
+        ? `${linePath} L ${coords[coords.length - 1].x.toFixed(1)} ${(
+            padT + plotH
+          ).toFixed(1)} L ${coords[0].x.toFixed(1)} ${(padT + plotH).toFixed(
             1
-          )} L ${coords[0].x.toFixed(1)} ${(padT + plotH).toFixed(1)} Z`
+          )} Z`
         : "";
 
-    // Pie chart slices
-    const pieColors = ["#0284c7", "#16a34a", "#eab308", "#8b5cf6", "#ec4899", "#06b6d4"];
+    const pieColors = [
+      "#0284c7",
+      "#16a34a",
+      "#eab308",
+      "#8b5cf6",
+      "#ec4899",
+      "#06b6d4",
+    ];
     const pieTotal = Math.max(
       1,
       analyticsData.categoryBreakdown.reduce((s, c) => s + c.value, 0)
@@ -3600,7 +3080,12 @@ export default function App() {
       };
     });
 
-    function polarToCartesian(cx: number, cy: number, r: number, angleDeg: number) {
+    function polarToCartesian(
+      cx: number,
+      cy: number,
+      r: number,
+      angleDeg: number
+    ) {
       const rad = ((angleDeg - 90) * Math.PI) / 180;
       return {
         x: cx + r * Math.cos(rad),
@@ -3608,7 +3093,13 @@ export default function App() {
       };
     }
 
-    function describePieSlice(cx: number, cy: number, r: number, startAngle: number, endAngle: number) {
+    function describePieSlice(
+      cx: number,
+      cy: number,
+      r: number,
+      startAngle: number,
+      endAngle: number
+    ) {
       if (endAngle - startAngle >= 359.9) {
         return `M ${cx} ${cy - r} A ${r} ${r} 0 1 1 ${cx - 0.01} ${cy - r} Z`;
       }
@@ -3649,7 +3140,6 @@ export default function App() {
             margin: "auto",
           }}
         >
-          {/* Analytics Window Header */}
           <div
             style={{
               background: "linear-gradient(135deg, #0f5278 0%, #0284c7 100%)",
@@ -3664,11 +3154,13 @@ export default function App() {
           >
             <div>
               <div style={{ fontSize: "17px", fontWeight: "bold" }}>
-                📊 {profile.role === "admin" ? "Admin" : "Seller"} Performance Analytics Studio
+                📊 {profile.role === "admin" ? "Admin" : "Seller"} Performance
+                Analytics Studio
               </div>
               <div style={{ fontSize: "11.5px", color: "#bae6fd" }}>
-                Sales, Revenue, Profit &amp; Payout • Up to 10-Year Calendar Range (
-                {analyticsData.minAllowedIso} to {analyticsData.maxAllowedIso})
+                Sales, Revenue, Profit &amp; Payout • Up to 10-Year Calendar
+                Range ({analyticsData.minAllowedIso} to{" "}
+                {analyticsData.maxAllowedIso})
               </div>
             </div>
             <button
@@ -3688,8 +3180,10 @@ export default function App() {
             </button>
           </div>
 
-          <div style={{ padding: "16px 18px", maxHeight: "82vh", overflowY: "auto" }}>
-            {/* Top KPI Summary Cards: Sales, Revenue, Profit, Payout */}
+          <div
+            style={{ padding: "16px 18px", maxHeight: "82vh", overflowY: "auto" }}
+          >
+            {/* Top KPI Summary Cards */}
             <div
               style={{
                 display: "grid",
@@ -3706,14 +3200,25 @@ export default function App() {
                   padding: "10px 12px",
                 }}
               >
-                <div style={{ fontSize: "11px", color: "#0369a1", fontWeight: "bold" }}>
+                <div
+                  style={{
+                    fontSize: "11px",
+                    color: "#0369a1",
+                    fontWeight: "bold",
+                  }}
+                >
                   TOTAL SALES (UNITS)
                 </div>
-                <div style={{ fontSize: "19px", fontWeight: "bold", color: "#0f5278" }}>
+                <div
+                  style={{
+                    fontSize: "19px",
+                    fontWeight: "bold",
+                    color: "#0f5278",
+                  }}
+                >
                   {analyticsData.totals.salesCount.toLocaleString()}
                 </div>
               </div>
-
               <div
                 style={{
                   backgroundColor: "#f0fdf4",
@@ -3722,14 +3227,25 @@ export default function App() {
                   padding: "10px 12px",
                 }}
               >
-                <div style={{ fontSize: "11px", color: "#15803d", fontWeight: "bold" }}>
+                <div
+                  style={{
+                    fontSize: "11px",
+                    color: "#15803d",
+                    fontWeight: "bold",
+                  }}
+                >
                   REVENUE
                 </div>
-                <div style={{ fontSize: "18px", fontWeight: "bold", color: "#14532d" }}>
+                <div
+                  style={{
+                    fontSize: "18px",
+                    fontWeight: "bold",
+                    color: "#14532d",
+                  }}
+                >
                   LKR {Math.round(analyticsData.totals.revenue).toLocaleString()}
                 </div>
               </div>
-
               <div
                 style={{
                   backgroundColor: "#fefce8",
@@ -3738,14 +3254,25 @@ export default function App() {
                   padding: "10px 12px",
                 }}
               >
-                <div style={{ fontSize: "11px", color: "#854d0e", fontWeight: "bold" }}>
+                <div
+                  style={{
+                    fontSize: "11px",
+                    color: "#854d0e",
+                    fontWeight: "bold",
+                  }}
+                >
                   NET PROFIT
                 </div>
-                <div style={{ fontSize: "18px", fontWeight: "bold", color: "#713f12" }}>
+                <div
+                  style={{
+                    fontSize: "18px",
+                    fontWeight: "bold",
+                    color: "#713f12",
+                  }}
+                >
                   LKR {Math.round(analyticsData.totals.profit).toLocaleString()}
                 </div>
               </div>
-
               <div
                 style={{
                   backgroundColor: "#eef2ff",
@@ -3754,16 +3281,28 @@ export default function App() {
                   padding: "10px 12px",
                 }}
               >
-                <div style={{ fontSize: "11px", color: "#4338ca", fontWeight: "bold" }}>
+                <div
+                  style={{
+                    fontSize: "11px",
+                    color: "#4338ca",
+                    fontWeight: "bold",
+                  }}
+                >
                   {profile.role === "seller" ? "SELLER PAYOUT" : "GROSS VOLUME"}
                 </div>
-                <div style={{ fontSize: "18px", fontWeight: "bold", color: "#312e81" }}>
+                <div
+                  style={{
+                    fontSize: "18px",
+                    fontWeight: "bold",
+                    color: "#312e81",
+                  }}
+                >
                   LKR {Math.round(analyticsData.totals.payout).toLocaleString()}
                 </div>
               </div>
             </div>
 
-            {/* Controls: Calendar Range (Up to 10 Years) + Daily/Weekly/Monthly + Metric + Graph Type */}
+            {/* Controls: Calendar Range + Daily/Weekly/Monthly + Metric + Graph Type */}
             <div
               style={{
                 backgroundColor: "#f8fafc",
@@ -3785,8 +3324,21 @@ export default function App() {
                   justifyContent: "space-between",
                 }}
               >
-                <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
-                  <label style={{ fontSize: "12px", fontWeight: "bold", color: "#0f5278" }}>
+                <div
+                  style={{
+                    display: "flex",
+                    gap: "8px",
+                    flexWrap: "wrap",
+                    alignItems: "center",
+                  }}
+                >
+                  <label
+                    style={{
+                      fontSize: "12px",
+                      fontWeight: "bold",
+                      color: "#0f5278",
+                    }}
+                  >
                     From:{" "}
                     <input
                       type="date"
@@ -3797,7 +3349,13 @@ export default function App() {
                       style={compactInputStyle}
                     />
                   </label>
-                  <label style={{ fontSize: "12px", fontWeight: "bold", color: "#0f5278" }}>
+                  <label
+                    style={{
+                      fontSize: "12px",
+                      fontWeight: "bold",
+                      color: "#0f5278",
+                    }}
+                  >
                     To:{" "}
                     <input
                       type="date"
@@ -3810,7 +3368,7 @@ export default function App() {
                   </label>
                 </div>
 
-                {/* Quick 10-Year / Preset Range Buttons */}
+                {/* Quick Presets */}
                 <div style={{ display: "flex", gap: "5px", flexWrap: "wrap" }}>
                   {[
                     { label: "30D", days: 30 },
@@ -3855,8 +3413,16 @@ export default function App() {
                 }}
               >
                 {/* Daily / Weekly / Monthly */}
-                <div style={{ display: "flex", gap: "5px", alignItems: "center" }}>
-                  <span style={{ fontSize: "12px", fontWeight: "bold", color: "#334155" }}>
+                <div
+                  style={{ display: "flex", gap: "5px", alignItems: "center" }}
+                >
+                  <span
+                    style={{
+                      fontSize: "12px",
+                      fontWeight: "bold",
+                      color: "#334155",
+                    }}
+                  >
                     Trend:
                   </span>
                   {(["daily", "weekly", "monthly"] as const).map((c) => (
@@ -3868,8 +3434,11 @@ export default function App() {
                         padding: "5px 10px",
                         borderRadius: "8px",
                         border:
-                          analyticsCadence === c ? "2px solid #0f5278" : "1px solid #cbd5e1",
-                        backgroundColor: analyticsCadence === c ? "#e0f2fe" : "#ffffff",
+                          analyticsCadence === c
+                            ? "2px solid #0f5278"
+                            : "1px solid #cbd5e1",
+                        backgroundColor:
+                          analyticsCadence === c ? "#e0f2fe" : "#ffffff",
                         color: "#0f5278",
                         fontWeight: "bold",
                         fontSize: "11.5px",
@@ -3883,36 +3452,62 @@ export default function App() {
                 </div>
 
                 {/* Metric Switcher */}
-                <div style={{ display: "flex", gap: "5px", alignItems: "center", flexWrap: "wrap" }}>
-                  <span style={{ fontSize: "12px", fontWeight: "bold", color: "#334155" }}>
+                <div
+                  style={{
+                    display: "flex",
+                    gap: "5px",
+                    alignItems: "center",
+                    flexWrap: "wrap",
+                  }}
+                >
+                  <span
+                    style={{
+                      fontSize: "12px",
+                      fontWeight: "bold",
+                      color: "#334155",
+                    }}
+                  >
                     Metric:
                   </span>
-                  {(["revenue", "profit", "payout", "sales"] as const).map((m) => (
-                    <button
-                      key={m}
-                      type="button"
-                      onClick={() => setAnalyticsMetric(m)}
-                      style={{
-                        padding: "5px 10px",
-                        borderRadius: "8px",
-                        border:
-                          analyticsMetric === m ? "2px solid #15803d" : "1px solid #cbd5e1",
-                        backgroundColor: analyticsMetric === m ? "#dcfce7" : "#ffffff",
-                        color: "#14532d",
-                        fontWeight: "bold",
-                        fontSize: "11.5px",
-                        cursor: "pointer",
-                        textTransform: "capitalize",
-                      }}
-                    >
-                      {m}
-                    </button>
-                  ))}
+                  {(["revenue", "profit", "payout", "sales"] as const).map(
+                    (m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => setAnalyticsMetric(m)}
+                        style={{
+                          padding: "5px 10px",
+                          borderRadius: "8px",
+                          border:
+                            analyticsMetric === m
+                              ? "2px solid #15803d"
+                              : "1px solid #cbd5e1",
+                          backgroundColor:
+                            analyticsMetric === m ? "#dcfce7" : "#ffffff",
+                          color: "#14532d",
+                          fontWeight: "bold",
+                          fontSize: "11.5px",
+                          cursor: "pointer",
+                          textTransform: "capitalize",
+                        }}
+                      >
+                        {m}
+                      </button>
+                    )
+                  )}
                 </div>
 
-                {/* Chart Type: Line / Bar / Pie */}
-                <div style={{ display: "flex", gap: "5px", alignItems: "center" }}>
-                  <span style={{ fontSize: "12px", fontWeight: "bold", color: "#334155" }}>
+                {/* Chart Type */}
+                <div
+                  style={{ display: "flex", gap: "5px", alignItems: "center" }}
+                >
+                  <span
+                    style={{
+                      fontSize: "12px",
+                      fontWeight: "bold",
+                      color: "#334155",
+                    }}
+                  >
                     Graph:
                   </span>
                   {(["line", "bar", "pie"] as const).map((g) => (
@@ -3924,8 +3519,11 @@ export default function App() {
                         padding: "5px 10px",
                         borderRadius: "8px",
                         border:
-                          analyticsChartType === g ? "2px solid #4f46e5" : "1px solid #cbd5e1",
-                        backgroundColor: analyticsChartType === g ? "#e0e7ff" : "#ffffff",
+                          analyticsChartType === g
+                            ? "2px solid #4f46e5"
+                            : "1px solid #cbd5e1",
+                        backgroundColor:
+                          analyticsChartType === g ? "#e0e7ff" : "#ffffff",
                         color: "#312e81",
                         fontWeight: "bold",
                         fontSize: "11.5px",
@@ -3960,8 +3558,12 @@ export default function App() {
               >
                 {analyticsChartType === "pie"
                   ? "Category Share Breakdown (Pie Chart)"
-                  : `${metricLabelMap[analyticsMetric]} — ${analyticsCadence.toUpperCase()} (${
-                      analyticsChartType === "line" ? "Up/Down Line" : "Bar Chart"
+                  : `${
+                      metricLabelMap[analyticsMetric]
+                    } — ${analyticsCadence.toUpperCase()} (${
+                      analyticsChartType === "line"
+                        ? "Up/Down Line"
+                        : "Bar Chart"
                     })`}
               </div>
 
@@ -3975,15 +3577,15 @@ export default function App() {
                       fontSize: "13px",
                     }}
                   >
-                    No transactions recorded inside the selected date range ({analyticsStartDate} to{" "}
-                    {analyticsEndDate}). Try expanding the calendar range or place an order.
+                    No transactions recorded inside the selected date range (
+                    {analyticsStartDate} to {analyticsEndDate}). Try expanding
+                    the calendar range or place an order.
                   </div>
                 ) : (
                   <svg
                     viewBox={`0 0 ${svgW} ${svgH}`}
                     style={{ width: "100%", height: "auto", display: "block" }}
                   >
-                    {/* Horizontal grid lines */}
                     {[0, 0.25, 0.5, 0.75, 1].map((ratio) => {
                       const yLine = padT + plotH - ratio * plotH;
                       const tickVal = Math.round(maxVal * ratio);
@@ -4004,7 +3606,9 @@ export default function App() {
                             fontSize="9.5"
                             fill="#64748b"
                           >
-                            {tickVal >= 1000 ? `${Math.round(tickVal / 1000)}k` : tickVal}
+                            {tickVal >= 1000
+                              ? `${Math.round(tickVal / 1000)}k`
+                              : tickVal}
                           </text>
                         </g>
                       );
@@ -4012,7 +3616,9 @@ export default function App() {
 
                     {analyticsChartType === "line" ? (
                       <>
-                        {areaPath && <path d={areaPath} fill="rgba(2, 132, 199, 0.14)" />}
+                        {areaPath && (
+                          <path d={areaPath} fill="rgba(2, 132, 199, 0.14)" />
+                        )}
                         {linePath && (
                           <path
                             d={linePath}
@@ -4025,7 +3631,12 @@ export default function App() {
                         )}
                         {coords.map((c, idx) => (
                           <g key={`${c.label}-${idx}`}>
-                            <circle cx={c.x} cy={c.y} r="4.5" fill="#0f5278" />
+                            <circle
+                              cx={c.x}
+                              cy={c.y}
+                              r="4.5"
+                              fill="#0f5278"
+                            />
                             <text
                               x={c.x}
                               y={svgH - 10}
@@ -4042,7 +3653,10 @@ export default function App() {
                       coords.map((c, idx) => {
                         const barWidth = Math.max(
                           14,
-                          Math.min(44, (plotW / Math.max(1, coords.length)) * 0.58)
+                          Math.min(
+                            44,
+                            (plotW / Math.max(1, coords.length)) * 0.58
+                          )
                         );
                         const barH = Math.max(2, padT + plotH - c.y);
                         return (
@@ -4091,23 +3705,42 @@ export default function App() {
                     flexWrap: "wrap",
                   }}
                 >
-                  <svg viewBox="0 0 220 220" style={{ width: "200px", height: "200px" }}>
+                  <svg
+                    viewBox="0 0 220 220"
+                    style={{ width: "200px", height: "200px" }}
+                  >
                     {pieSlices.map((sl) => (
                       <path
                         key={sl.name}
-                        d={describePieSlice(110, 110, 92, sl.startDeg, sl.endDeg)}
+                        d={describePieSlice(
+                          110,
+                          110,
+                          92,
+                          sl.startDeg,
+                          sl.endDeg
+                        )}
                         fill={sl.color}
                         stroke="#ffffff"
                         strokeWidth="2"
                       />
                     ))}
                   </svg>
-
-                  <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                  <div
+                    style={{
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: "6px",
+                    }}
+                  >
                     {pieSlices.map((sl) => (
                       <div
                         key={sl.name}
-                        style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "12.5px" }}
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          gap: "8px",
+                          fontSize: "12.5px",
+                        }}
                       >
                         <span
                           style={{
@@ -4120,7 +3753,8 @@ export default function App() {
                         />
                         <strong>{sl.name}:</strong>
                         <span>
-                          LKR {Math.round(sl.value).toLocaleString()} ({sl.pct}%)
+                          LKR {Math.round(sl.value).toLocaleString()} ({sl.pct}
+                          %)
                         </span>
                       </div>
                     ))}
@@ -4141,12 +3775,47 @@ export default function App() {
                   }}
                 >
                   <thead>
-                    <tr style={{ backgroundColor: "#f1f5f9", color: "#0f5278" }}>
-                      <th style={{ padding: "8px", borderBottom: "1px solid #cbd5e1" }}>Period</th>
-                      <th style={{ padding: "8px", borderBottom: "1px solid #cbd5e1" }}>Sales</th>
-                      <th style={{ padding: "8px", borderBottom: "1px solid #cbd5e1" }}>Revenue</th>
-                      <th style={{ padding: "8px", borderBottom: "1px solid #cbd5e1" }}>Profit</th>
-                      <th style={{ padding: "8px", borderBottom: "1px solid #cbd5e1" }}>
+                    <tr
+                      style={{ backgroundColor: "#f1f5f9", color: "#0f5278" }}
+                    >
+                      <th
+                        style={{
+                          padding: "8px",
+                          borderBottom: "1px solid #cbd5e1",
+                        }}
+                      >
+                        Period
+                      </th>
+                      <th
+                        style={{
+                          padding: "8px",
+                          borderBottom: "1px solid #cbd5e1",
+                        }}
+                      >
+                        Sales
+                      </th>
+                      <th
+                        style={{
+                          padding: "8px",
+                          borderBottom: "1px solid #cbd5e1",
+                        }}
+                      >
+                        Revenue
+                      </th>
+                      <th
+                        style={{
+                          padding: "8px",
+                          borderBottom: "1px solid #cbd5e1",
+                        }}
+                      >
+                        Profit
+                      </th>
+                      <th
+                        style={{
+                          padding: "8px",
+                          borderBottom: "1px solid #cbd5e1",
+                        }}
+                      >
                         {profile.role === "seller" ? "Payout" : "Volume"}
                       </th>
                     </tr>
@@ -4154,19 +3823,44 @@ export default function App() {
                   <tbody>
                     {chartPoints.map((row) => (
                       <tr key={row.key}>
-                        <td style={{ padding: "7px 8px", borderBottom: "1px solid #e2e8f0" }}>
+                        <td
+                          style={{
+                            padding: "7px 8px",
+                            borderBottom: "1px solid #e2e8f0",
+                          }}
+                        >
                           <strong>{row.label}</strong>
                         </td>
-                        <td style={{ padding: "7px 8px", borderBottom: "1px solid #e2e8f0" }}>
+                        <td
+                          style={{
+                            padding: "7px 8px",
+                            borderBottom: "1px solid #e2e8f0",
+                          }}
+                        >
                           {row.salesCount}
                         </td>
-                        <td style={{ padding: "7px 8px", borderBottom: "1px solid #e2e8f0" }}>
+                        <td
+                          style={{
+                            padding: "7px 8px",
+                            borderBottom: "1px solid #e2e8f0",
+                          }}
+                        >
                           LKR {Math.round(row.revenue).toLocaleString()}
                         </td>
-                        <td style={{ padding: "7px 8px", borderBottom: "1px solid #e2e8f0" }}>
+                        <td
+                          style={{
+                            padding: "7px 8px",
+                            borderBottom: "1px solid #e2e8f0",
+                          }}
+                        >
                           LKR {Math.round(row.profit).toLocaleString()}
                         </td>
-                        <td style={{ padding: "7px 8px", borderBottom: "1px solid #e2e8f0" }}>
+                        <td
+                          style={{
+                            padding: "7px 8px",
+                            borderBottom: "1px solid #e2e8f0",
+                          }}
+                        >
                           LKR {Math.round(row.payout).toLocaleString()}
                         </td>
                       </tr>
@@ -4181,7 +3875,7 @@ export default function App() {
     );
   }
 
-  // Daraz-style Product Detail Pop-up Modal (with Quantity +/- & Add to Cart / Order)
+  // Product Detail Pop-up Modal
   function renderProductDetailModal() {
     if (!detailModalItem) return null;
 
@@ -4202,10 +3896,12 @@ export default function App() {
     }
 
     const safeSlideIdx =
-      slides.length > 0 ? Math.max(0, Math.min(slideIndex, slides.length - 1)) : 0;
+      slides.length > 0
+        ? Math.max(0, Math.min(slideIndex, slides.length - 1))
+        : 0;
     const activeSlide = slides[safeSlideIdx] || null;
-
-    const { finalPrice, hasDiscount, discountPercent } = getEffectivePrice(detailModalItem);
+    const { finalPrice, hasDiscount, discountPercent } =
+      getEffectivePrice(detailModalItem);
     const stat = ratingStatsMap[detailModalItem.id];
     const itemReviews = stat?.items || [];
     const sellerTierPlan = getSellerPlanForItem(detailModalItem);
@@ -4251,11 +3947,21 @@ export default function App() {
             }}
           >
             <div>
-              <div style={{ fontSize: "11px", color: "#bae6fd", fontWeight: "bold" }}>
+              <div
+                style={{
+                  fontSize: "11px",
+                  color: "#bae6fd",
+                  fontWeight: "bold",
+                }}
+              >
                 {detailModalItem.category} • {detailModalItem.artisan_name}
-                {detailModalItem.origin_city ? ` (${detailModalItem.origin_city})` : ""}
+                {detailModalItem.origin_city
+                  ? ` (${detailModalItem.origin_city})`
+                  : ""}
               </div>
-              <div style={{ fontSize: "17px", fontWeight: "bold" }}>{detailModalItem.title}</div>
+              <div style={{ fontSize: "17px", fontWeight: "bold" }}>
+                {detailModalItem.title}
+              </div>
             </div>
             <button
               type="button"
@@ -4274,7 +3980,9 @@ export default function App() {
             </button>
           </div>
 
-          <div style={{ padding: "16px 18px", maxHeight: "82vh", overflowY: "auto" }}>
+          <div
+            style={{ padding: "16px 18px", maxHeight: "82vh", overflowY: "auto" }}
+          >
             <div
               style={{
                 display: "grid",
@@ -4322,7 +4030,13 @@ export default function App() {
                       />
                     )
                   ) : (
-                    <div style={{ color: "#e2e8f0", fontSize: "13px", fontWeight: "bold" }}>
+                    <div
+                      style={{
+                        color: "#e2e8f0",
+                        fontSize: "13px",
+                        fontWeight: "bold",
+                      }}
+                    >
                       {detailModalItem.category}
                     </div>
                   )}
@@ -4332,7 +4046,9 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() =>
-                          setSlideIndex((prev) => (prev - 1 + slides.length) % slides.length)
+                          setSlideIndex(
+                            (prev) => (prev - 1 + slides.length) % slides.length
+                          )
                         }
                         style={{
                           position: "absolute",
@@ -4353,7 +4069,9 @@ export default function App() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => setSlideIndex((prev) => (prev + 1) % slides.length)}
+                        onClick={() =>
+                          setSlideIndex((prev) => (prev + 1) % slides.length)
+                        }
                         style={{
                           position: "absolute",
                           right: "8px",
@@ -4376,7 +4094,14 @@ export default function App() {
                 </div>
 
                 {slides.length > 1 && (
-                  <div style={{ display: "flex", gap: "7px", marginTop: "8px", flexWrap: "wrap" }}>
+                  <div
+                    style={{
+                      display: "flex",
+                      gap: "7px",
+                      marginTop: "8px",
+                      flexWrap: "wrap",
+                    }}
+                  >
                     {slides.map((sl, idx) => {
                       const active = idx === safeSlideIdx;
                       return (
@@ -4387,7 +4112,9 @@ export default function App() {
                           style={{
                             padding: "3px",
                             borderRadius: "8px",
-                            border: active ? "2px solid #0284c7" : "1px solid #cbd5e1",
+                            border: active
+                              ? "2px solid #0284c7"
+                              : "1px solid #cbd5e1",
                             backgroundColor: active ? "#e0f2fe" : "#ffffff",
                             cursor: "pointer",
                           }}
@@ -4429,9 +4156,22 @@ export default function App() {
                 )}
               </div>
 
-              <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
+              <div
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  justifyContent: "space-between",
+                }}
+              >
                 <div>
-                  <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", marginBottom: "8px" }}>
+                  <div
+                    style={{
+                      display: "flex",
+                      gap: "6px",
+                      flexWrap: "wrap",
+                      marginBottom: "8px",
+                    }}
+                  >
                     {detailModalItem.is_verified ? (
                       <span className="cm-verified-badge">
                         <span className="cm-pulse-dot" />
@@ -4442,15 +4182,25 @@ export default function App() {
                     )}
                     {renderSellerTierBadge(sellerTierPlan)}
                     {hasDiscount && (
-                      <span className="cm-discount-badge">{discountPercent}% OFF</span>
+                      <span className="cm-discount-badge">
+                        {discountPercent}% OFF
+                      </span>
                     )}
                     {detailModalItem.offer_label && (
-                      <span className="cm-offer-badge">★ {detailModalItem.offer_label}</span>
+                      <span className="cm-offer-badge">
+                        ★ {detailModalItem.offer_label}
+                      </span>
                     )}
                   </div>
 
                   <div style={{ marginBottom: "10px" }}>
-                    <span style={{ fontSize: "22px", fontWeight: "bold", color: "#0f5278" }}>
+                    <span
+                      style={{
+                        fontSize: "22px",
+                        fontWeight: "bold",
+                        color: "#0f5278",
+                      }}
+                    >
                       LKR {finalPrice.toLocaleString()}
                     </span>
                     {hasDiscount && (
@@ -4480,14 +4230,23 @@ export default function App() {
                     }}
                   >
                     {stat && stat.count > 0
-                      ? `${renderStarsString(stat.avg)} ${stat.avg.toFixed(1)} / 5 (${
-                          stat.count
-                        } customer ${stat.count === 1 ? "review" : "reviews"})`
+                      ? `${renderStarsString(stat.avg)} ${stat.avg.toFixed(
+                          1
+                        )} / 5 (${stat.count} customer ${
+                          stat.count === 1 ? "review" : "reviews"
+                        })`
                       : "☆ No customer ratings yet"}
                   </div>
 
-                  <div style={{ fontSize: "12px", color: "#475569", marginBottom: "8px" }}>
-                    Available Stock: <strong>{detailModalItem.stock_qty}</strong> •{" "}
+                  <div
+                    style={{
+                      fontSize: "12px",
+                      color: "#475569",
+                      marginBottom: "8px",
+                    }}
+                  >
+                    Available Stock:{" "}
+                    <strong>{detailModalItem.stock_qty}</strong> •{" "}
                     {detailModalItem.hotel_delivery
                       ? "Direct Hotel Delivery Available"
                       : "Pickup / Arrangement"}
@@ -4562,7 +4321,13 @@ export default function App() {
             </div>
 
             <div style={{ borderTop: "1px solid #e2e8f0", paddingTop: "14px" }}>
-              <h4 style={{ margin: "0 0 10px", color: "#0f5278", fontSize: "15px" }}>
+              <h4
+                style={{
+                  margin: "0 0 10px",
+                  color: "#0f5278",
+                  fontSize: "15px",
+                }}
+              >
                 Customer Reviews ({itemReviews.length})
               </h4>
 
@@ -4581,7 +4346,13 @@ export default function App() {
                   No customer reviews yet for this product.
                 </div>
               ) : (
-                <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                <div
+                  style={{
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "10px",
+                  }}
+                >
                   {itemReviews.map((rev) => (
                     <div
                       key={rev.id}
@@ -4604,12 +4375,24 @@ export default function App() {
                         <strong style={{ fontSize: "13px", color: "#0f5278" }}>
                           {rev.buyer_name}
                         </strong>
-                        <span style={{ color: "#eab308", fontSize: "13.5px", fontWeight: "bold" }}>
+                        <span
+                          style={{
+                            color: "#eab308",
+                            fontSize: "13.5px",
+                            fontWeight: "bold",
+                          }}
+                        >
                           {renderStarsString(rev.rating)} ({rev.rating}/5)
                         </span>
                       </div>
                       {rev.comment && (
-                        <p style={{ margin: 0, fontSize: "12.5px", color: "#1e293b" }}>
+                        <p
+                          style={{
+                            margin: 0,
+                            fontSize: "12.5px",
+                            color: "#1e293b",
+                          }}
+                        >
                           {rev.comment}
                         </p>
                       )}
@@ -4626,7 +4409,6 @@ export default function App() {
 
   function renderSellerEditProductModal() {
     if (!editingProduct) return null;
-
     return (
       <div
         onClick={() => setEditingProduct(null)}
@@ -4709,8 +4491,13 @@ export default function App() {
               onChange={(e) => setEditProdTitle(e.target.value)}
               style={compactInputStyle}
             />
-
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "1fr 1fr",
+                gap: "8px",
+              }}
+            >
               <select
                 value={editProdCategory}
                 onChange={(e) => setEditProdCategory(e.target.value)}
@@ -4722,7 +4509,6 @@ export default function App() {
                   </option>
                 ))}
               </select>
-
               <input
                 type="text"
                 placeholder="Origin City"
@@ -4731,8 +4517,13 @@ export default function App() {
                 style={compactInputStyle}
               />
             </div>
-
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "1fr 1fr",
+                gap: "8px",
+              }}
+            >
               <input
                 type="number"
                 placeholder="Price (LKR)"
@@ -4748,8 +4539,13 @@ export default function App() {
                 style={compactInputStyle}
               />
             </div>
-
-            <div style={{ display: "grid", gridTemplateColumns: "110px 1fr", gap: "8px" }}>
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "110px 1fr",
+                gap: "8px",
+              }}
+            >
               <input
                 type="number"
                 min="0"
@@ -4767,7 +4563,6 @@ export default function App() {
                 style={compactInputStyle}
               />
             </div>
-
             <textarea
               rows={2}
               placeholder="Product Description..."
@@ -4775,8 +4570,14 @@ export default function App() {
               onChange={(e) => setEditProdDesc(e.target.value)}
               style={compactInputStyle}
             />
-
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px", fontSize: "12px" }}>
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "1fr 1fr",
+                gap: "8px",
+                fontSize: "12px",
+              }}
+            >
               <label style={{ fontWeight: "bold", color: "#0f5278" }}>
                 Add / Replace Photos:
                 <input
@@ -4787,18 +4588,18 @@ export default function App() {
                   style={{ display: "block", marginTop: "4px", fontSize: "11px" }}
                 />
               </label>
-
               <label style={{ fontWeight: "bold", color: "#0f5278" }}>
                 Replace Video (optional):
                 <input
                   type="file"
                   accept="video/*"
-                  onChange={(e) => setEditNewVideoFile(e.target.files?.[0] || null)}
+                  onChange={(e) =>
+                    setEditNewVideoFile(e.target.files?.[0] || null)
+                  }
                   style={{ display: "block", marginTop: "4px", fontSize: "11px" }}
                 />
               </label>
             </div>
-
             <button
               type="submit"
               className="cm-btn"
@@ -4814,9 +4615,10 @@ export default function App() {
                 cursor: "pointer",
               }}
             >
-              {savingEditProduct ? "Saving Edit..." : "Save Edit & Request Admin Approval"}
+              {savingEditProduct
+                ? "Saving Edit..."
+                : "Save Edit & Request Admin Approval"}
             </button>
-
             {editProdMsg && (
               <p
                 style={{
@@ -4824,7 +4626,8 @@ export default function App() {
                   fontSize: "12px",
                   fontWeight: "bold",
                   color:
-                    editProdMsg.startsWith("Error") || editProdMsg.startsWith("Database")
+                    editProdMsg.startsWith("Error") ||
+                    editProdMsg.startsWith("Database")
                       ? "#991b1b"
                       : "#15803d",
                 }}
@@ -4840,7 +4643,6 @@ export default function App() {
 
   function renderWriteReviewModal() {
     if (!reviewingOrder) return null;
-
     return (
       <div
         style={{
@@ -4879,8 +4681,12 @@ export default function App() {
             }}
           >
             <div>
-              <div style={{ fontWeight: "bold", fontSize: "15.5px" }}>Rate &amp; Review Order</div>
-              <div style={{ fontSize: "12px", opacity: 0.9 }}>{reviewingOrder.item_title}</div>
+              <div style={{ fontWeight: "bold", fontSize: "15.5px" }}>
+                Rate &amp; Review Order
+              </div>
+              <div style={{ fontSize: "12px", opacity: 0.9 }}>
+                {reviewingOrder.item_title}
+              </div>
             </div>
             <button
               type="button"
@@ -4898,7 +4704,6 @@ export default function App() {
               ✕
             </button>
           </div>
-
           <form
             onSubmit={handleSubmitProductReview}
             style={{
@@ -4918,8 +4723,12 @@ export default function App() {
                     fontSize: "22px",
                     padding: "5px 9px",
                     borderRadius: "8px",
-                    border: reviewRating >= star ? "2px solid #eab308" : "1px solid #cbd5e1",
-                    backgroundColor: reviewRating >= star ? "#fef9c3" : "#f8fafc",
+                    border:
+                      reviewRating >= star
+                        ? "2px solid #eab308"
+                        : "1px solid #cbd5e1",
+                    backgroundColor:
+                      reviewRating >= star ? "#fef9c3" : "#f8fafc",
                     color: reviewRating >= star ? "#eab308" : "#94a3b8",
                     cursor: "pointer",
                   }}
@@ -4927,9 +4736,10 @@ export default function App() {
                   ★
                 </button>
               ))}
-              <span style={{ fontWeight: "bold", fontSize: "13px" }}>{reviewRating} / 5</span>
+              <span style={{ fontWeight: "bold", fontSize: "13px" }}>
+                {reviewRating} / 5
+              </span>
             </div>
-
             <textarea
               rows={3}
               placeholder="Write your review..."
@@ -4937,8 +4747,14 @@ export default function App() {
               onChange={(e) => setReviewComment(e.target.value)}
               style={compactInputStyle}
             />
-
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px", fontSize: "12px" }}>
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "1fr 1fr",
+                gap: "10px",
+                fontSize: "12px",
+              }}
+            >
               <label style={{ fontWeight: "bold" }}>
                 Photos (up to 3):
                 <input
@@ -4954,12 +4770,13 @@ export default function App() {
                 <input
                   type="file"
                   accept="video/*"
-                  onChange={(e) => setReviewVideoFile(e.target.files?.[0] || null)}
+                  onChange={(e) =>
+                    setReviewVideoFile(e.target.files?.[0] || null)
+                  }
                   style={{ display: "block", marginTop: "4px", fontSize: "11px" }}
                 />
               </label>
             </div>
-
             <button
               type="submit"
               className="cm-btn"
@@ -4976,9 +4793,15 @@ export default function App() {
             >
               {submittingReview ? "Uploading Review..." : "Submit Review"}
             </button>
-
             {reviewStatusMsg && (
-              <p style={{ margin: 0, fontSize: "12.5px", fontWeight: "bold", color: "#15803d" }}>
+              <p
+                style={{
+                  margin: 0,
+                  fontSize: "12.5px",
+                  fontWeight: "bold",
+                  color: "#15803d",
+                }}
+              >
                 {reviewStatusMsg}
               </p>
             )}
@@ -5007,8 +4830,12 @@ export default function App() {
             style={{
               padding: "8px 16px",
               borderRadius: "999px",
-              border: billingCycle === "monthly" ? "2px solid #0f5278" : "1px solid #cbd5e1",
-              backgroundColor: billingCycle === "monthly" ? "#0f5278" : "#ffffff",
+              border:
+                billingCycle === "monthly"
+                  ? "2px solid #0f5278"
+                  : "1px solid #cbd5e1",
+              backgroundColor:
+                billingCycle === "monthly" ? "#0f5278" : "#ffffff",
               color: billingCycle === "monthly" ? "#ffffff" : "#334155",
               fontWeight: "bold",
               fontSize: "12.5px",
@@ -5023,8 +4850,12 @@ export default function App() {
             style={{
               padding: "8px 16px",
               borderRadius: "999px",
-              border: billingCycle === "annual" ? "2px solid #15803d" : "1px solid #cbd5e1",
-              backgroundColor: billingCycle === "annual" ? "#dcfce7" : "#ffffff",
+              border:
+                billingCycle === "annual"
+                  ? "2px solid #15803d"
+                  : "1px solid #cbd5e1",
+              backgroundColor:
+                billingCycle === "annual" ? "#dcfce7" : "#ffffff",
               color: billingCycle === "annual" ? "#14532d" : "#334155",
               fontWeight: "bold",
               fontSize: "12.5px",
@@ -5111,7 +4942,10 @@ export default function App() {
                         }}
                       >
                         LKR {plan.monthlyPrice.toLocaleString()}
-                        <span style={{ fontSize: "12px", fontWeight: "normal" }}> / month</span>
+                        <span style={{ fontSize: "12px", fontWeight: "normal" }}>
+                          {" "}
+                          / month
+                        </span>
                       </div>
                     </div>
                   ) : (
@@ -5124,10 +4958,22 @@ export default function App() {
                         }}
                       >
                         LKR {discountedMonthly.toLocaleString()}
-                        <span style={{ fontSize: "11.5px", fontWeight: "normal" }}> / mo</span>
+                        <span
+                          style={{ fontSize: "11.5px", fontWeight: "normal" }}
+                        >
+                          {" "}
+                          / mo
+                        </span>
                       </div>
-                      <div style={{ fontSize: "11px", color: plan.theme.muted, fontWeight: "bold" }}>
-                        LKR {annualTotal.toLocaleString()}/yr ({plan.annualDiscountPercent}% OFF)
+                      <div
+                        style={{
+                          fontSize: "11px",
+                          color: plan.theme.muted,
+                          fontWeight: "bold",
+                        }}
+                      >
+                        LKR {annualTotal.toLocaleString()}/yr (
+                        {plan.annualDiscountPercent}% OFF)
                       </div>
                     </div>
                   )}
@@ -5163,7 +5009,9 @@ export default function App() {
                     cursor: "pointer",
                   }}
                 >
-                  {isCurrent ? `Renew / Switch (${plan.name})` : `Pay & Activate ${plan.name}`}
+                  {isCurrent
+                    ? `Renew / Switch (${plan.name})`
+                    : `Pay & Activate ${plan.name}`}
                 </button>
               </div>
             );
@@ -5240,8 +5088,17 @@ export default function App() {
             </button>
           </div>
 
-          <div style={{ padding: "16px 18px", maxHeight: "82vh", overflowY: "auto" }}>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px", marginBottom: "14px" }}>
+          <div
+            style={{ padding: "16px 18px", maxHeight: "82vh", overflowY: "auto" }}
+          >
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "1fr 1fr",
+                gap: "8px",
+                marginBottom: "14px",
+              }}
+            >
               <button
                 type="button"
                 onClick={() => {
@@ -5257,7 +5114,9 @@ export default function App() {
                       ? `2px solid ${checkoutPlan.theme.primaryDark}`
                       : "1px solid #cbd5e1",
                   backgroundColor:
-                    paymentMethod === "bank_slip" ? checkoutPlan.theme.accentSoft : "#f8fafc",
+                    paymentMethod === "bank_slip"
+                      ? checkoutPlan.theme.accentSoft
+                      : "#f8fafc",
                   color: checkoutPlan.theme.primaryDark,
                   fontWeight: "bold",
                   fontSize: "12px",
@@ -5281,7 +5140,9 @@ export default function App() {
                       ? `2px solid ${checkoutPlan.theme.primaryDark}`
                       : "1px solid #cbd5e1",
                   backgroundColor:
-                    paymentMethod === "visa_gateway" ? checkoutPlan.theme.accentSoft : "#f8fafc",
+                    paymentMethod === "visa_gateway"
+                      ? checkoutPlan.theme.accentSoft
+                      : "#f8fafc",
                   color: checkoutPlan.theme.primaryDark,
                   fontWeight: "bold",
                   fontSize: "12px",
@@ -5313,10 +5174,12 @@ export default function App() {
                       <strong>Bank:</strong> {BANK_ACCOUNT_DETAILS.bankName}
                     </div>
                     <div>
-                      <strong>Account Name:</strong> {BANK_ACCOUNT_DETAILS.accountName}
+                      <strong>Account Name:</strong>{" "}
+                      {BANK_ACCOUNT_DETAILS.accountName}
                     </div>
                     <div>
-                      <strong>Account No:</strong> {BANK_ACCOUNT_DETAILS.accountNumber} (
+                      <strong>Account No:</strong>{" "}
+                      {BANK_ACCOUNT_DETAILS.accountNumber} (
                       {BANK_ACCOUNT_DETAILS.branch})
                     </div>
                   </div>
@@ -5349,12 +5212,25 @@ export default function App() {
                       <input
                         type="file"
                         accept="image/*,application/pdf,.pdf"
-                        onChange={(e) => handleSlipFileSelection(e.target.files?.[0] || null)}
-                        style={{ display: "block", marginTop: "6px", fontSize: "12px" }}
+                        onChange={(e) =>
+                          handleSlipFileSelection(e.target.files?.[0] || null)
+                        }
+                        style={{
+                          display: "block",
+                          marginTop: "6px",
+                          fontSize: "12px",
+                        }}
                       />
                     </label>
                     {slipFile && (
-                      <div style={{ marginTop: "6px", fontSize: "11.5px", fontWeight: "bold", color: "#15803d" }}>
+                      <div
+                        style={{
+                          marginTop: "6px",
+                          fontSize: "11.5px",
+                          fontWeight: "bold",
+                          color: "#15803d",
+                        }}
+                      >
                         ✓ {slipFile.name}
                       </div>
                     )}
@@ -5374,16 +5250,26 @@ export default function App() {
                     inputMode="numeric"
                     placeholder="Card Number (e.g. 4532 0151 1283 0366)"
                     value={cardNumber}
-                    onChange={(e) => setCardNumber(formatCardNumber(e.target.value))}
+                    onChange={(e) =>
+                      setCardNumber(formatCardNumber(e.target.value))
+                    }
                     style={compactInputStyle}
                   />
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "1fr 1fr",
+                      gap: "8px",
+                    }}
+                  >
                     <input
                       type="text"
                       inputMode="numeric"
                       placeholder="Expiry (MM/YY)"
                       value={cardExpiry}
-                      onChange={(e) => setCardExpiry(formatExpiry(e.target.value))}
+                      onChange={(e) =>
+                        setCardExpiry(formatExpiry(e.target.value))
+                      }
                       style={compactInputStyle}
                     />
                     <input
@@ -5392,7 +5278,11 @@ export default function App() {
                       maxLength={4}
                       placeholder="CVV"
                       value={cardCvv}
-                      onChange={(e) => setCardCvv(e.target.value.replace(/\D/g, "").slice(0, 4))}
+                      onChange={(e) =>
+                        setCardCvv(
+                          e.target.value.replace(/\D/g, "").slice(0, 4)
+                        )
+                      }
                       style={compactInputStyle}
                     />
                   </div>
@@ -5409,7 +5299,13 @@ export default function App() {
                     gap: "8px",
                   }}
                 >
-                  <div style={{ fontWeight: "bold", fontSize: "13px", color: "#0f5278" }}>
+                  <div
+                    style={{
+                      fontWeight: "bold",
+                      fontSize: "13px",
+                      color: "#0f5278",
+                    }}
+                  >
                     3D Secure OTP ({cardBrand}) — Enter 6-digit OTP (e.g. 123456)
                   </div>
                   <input
@@ -5418,7 +5314,11 @@ export default function App() {
                     maxLength={6}
                     placeholder="123456"
                     value={cardOtpInput}
-                    onChange={(e) => setCardOtpInput(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                    onChange={(e) =>
+                      setCardOtpInput(
+                        e.target.value.replace(/\D/g, "").slice(0, 6)
+                      )
+                    }
                     style={compactInputStyle}
                   />
                 </div>
@@ -5448,7 +5348,14 @@ export default function App() {
               </button>
 
               {paymentMsg && (
-                <p style={{ margin: 0, fontSize: "12px", fontWeight: "bold", color: "#991b1b" }}>
+                <p
+                  style={{
+                    margin: 0,
+                    fontSize: "12px",
+                    fontWeight: "bold",
+                    color: "#991b1b",
+                  }}
+                >
                   {paymentMsg}
                 </p>
               )}
@@ -5524,13 +5431,21 @@ export default function App() {
               <iframe
                 src={viewingSlipReq.slip_url}
                 title="Slip PDF"
-                style={{ width: "100%", height: "380px", border: "1px solid #cbd5e1" }}
+                style={{
+                  width: "100%",
+                  height: "380px",
+                  border: "1px solid #cbd5e1",
+                }}
               />
             ) : (
               <img
                 src={viewingSlipReq.slip_url}
                 alt="Payment Slip"
-                style={{ width: "100%", maxHeight: "400px", objectFit: "contain" }}
+                style={{
+                  width: "100%",
+                  maxHeight: "400px",
+                  objectFit: "contain",
+                }}
               />
             )}
           </div>
@@ -5540,13 +5455,12 @@ export default function App() {
   }
 
   // =========================================================================
-  // 1. PUBLIC LANDING PAGE (Categories in 3-col cards + Sri Lanka Memories 2-col grid)
+  // 1. PUBLIC LANDING PAGE
   // =========================================================================
   if (!session) {
     const activeCatObj = landingSelectedCategory
       ? ALL_CATEGORIES.find((c) => c.name === landingSelectedCategory)
       : null;
-
     const categoryItems = landingSelectedCategory
       ? enrichedSouvenirs.filter(
           (s) => s.is_verified && s.category === landingSelectedCategory
@@ -5582,7 +5496,13 @@ export default function App() {
           }}
         >
           <div>
-            <div style={{ fontSize: "20px", fontWeight: "bold", letterSpacing: "0.4px" }}>
+            <div
+              style={{
+                fontSize: "20px",
+                fontWeight: "bold",
+                letterSpacing: "0.4px",
+              }}
+            >
               CeylonMemo
             </div>
             <div style={{ fontSize: "11px", color: "#bae6fd" }}>
@@ -5653,7 +5573,10 @@ export default function App() {
               Verified Local Artisans • Direct Hotel Delivery
             </span>
 
-            <h1 className="cm-fade-up" style={{ margin: "0 0 10px", fontSize: "29px", lineHeight: "1.25" }}>
+            <h1
+              className="cm-fade-up"
+              style={{ margin: "0 0 10px", fontSize: "29px", lineHeight: "1.25" }}
+            >
               Take Home Authentic Sri Lankan Craftsmanship Without the Hassle
             </h1>
 
@@ -5667,13 +5590,18 @@ export default function App() {
                 color: "#e0f2fe",
               }}
             >
-              Choose a category below to explore Sri Lankan treasures or leave a keepsake memory of
-              your stay in Sri Lanka.
+              Choose a category below to explore Sri Lankan treasures or leave a
+              keepsake memory of your stay in Sri Lanka.
             </p>
 
             <div
               className="cm-fade-up cm-delay-2"
-              style={{ display: "flex", justifyContent: "center", gap: "12px", flexWrap: "wrap" }}
+              style={{
+                display: "flex",
+                justifyContent: "center",
+                gap: "12px",
+                flexWrap: "wrap",
+              }}
             >
               <button
                 type="button"
@@ -5713,8 +5641,10 @@ export default function App() {
           </div>
         </section>
 
-        <main style={{ maxWidth: "960px", margin: "0 auto", padding: "24px 16px" }}>
-          {/* Categories Section: 3 cards per row, no raw product list on landing */}
+        <main
+          style={{ maxWidth: "960px", margin: "0 auto", padding: "24px 16px" }}
+        >
+          {/* Categories Section: 3 cards per row */}
           <section style={{ marginBottom: "28px" }}>
             <div
               style={{
@@ -5732,13 +5662,18 @@ export default function App() {
                     ? `${landingSelectedCategory} — Items`
                     : "Explore Sri Lankan Categories"}
                 </h2>
-                <div style={{ fontSize: "12.5px", color: "#0284c7", marginTop: "2px" }}>
+                <div
+                  style={{
+                    fontSize: "12.5px",
+                    color: "#0284c7",
+                    marginTop: "2px",
+                  }}
+                >
                   {activeCatObj
                     ? activeCatObj.specialNote
                     : "Click any category card to view its items"}
                 </div>
               </div>
-
               {landingSelectedCategory && (
                 <button
                   type="button"
@@ -5761,7 +5696,9 @@ export default function App() {
             </div>
 
             {!landingSelectedCategory ? (
-              renderThreeColCategoryGrid((catName) => setLandingSelectedCategory(catName))
+              renderThreeColCategoryGrid((catName) =>
+                setLandingSelectedCategory(catName)
+              )
             ) : categoryItems.length === 0 ? (
               <div
                 style={{
@@ -5773,7 +5710,8 @@ export default function App() {
                   fontSize: "13px",
                 }}
               >
-                No verified items listed in <strong>{landingSelectedCategory}</strong> yet.
+                No verified items listed in{" "}
+                <strong>{landingSelectedCategory}</strong> yet.
               </div>
             ) : (
               <div className="cm-compact-grid">
@@ -5807,13 +5745,32 @@ export default function App() {
                           }}
                         />
                       )}
-                      <div style={{ fontWeight: "bold", fontSize: "12.5px", marginBottom: "3px" }}>
+                      <div
+                        style={{
+                          fontWeight: "bold",
+                          fontSize: "12.5px",
+                          marginBottom: "3px",
+                        }}
+                      >
                         {item.title}
                       </div>
-                      <div style={{ fontWeight: "bold", fontSize: "13px", color: "#0284c7", marginBottom: "3px" }}>
+                      <div
+                        style={{
+                          fontWeight: "bold",
+                          fontSize: "13px",
+                          color: "#0284c7",
+                          marginBottom: "3px",
+                        }}
+                      >
                         LKR {finalPrice.toLocaleString()}
                       </div>
-                      <div style={{ fontSize: "11px", color: "#64748b", marginBottom: "4px" }}>
+                      <div
+                        style={{
+                          fontSize: "11px",
+                          color: "#64748b",
+                          marginBottom: "4px",
+                        }}
+                      >
                         {item.artisan_name}
                       </div>
                       {sellerTierPlan && renderSellerTierBadge(sellerTierPlan)}
@@ -5840,7 +5797,7 @@ export default function App() {
             <strong>Platform Safety Notice:</strong> {OFF_PLATFORM_NOTICE}
           </div>
 
-          {/* Sri Lanka Keepsake Memories Section (Latest 10 in 2-col grid) */}
+          {/* Sri Lanka Keepsake Memories Section (English, Latest 10 in 2-col grid) */}
           {renderSriLankaKeepsakeSection()}
         </main>
 
@@ -5864,7 +5821,8 @@ export default function App() {
             }}
           >
             <div>
-              <strong>CeylonMemo</strong> • {CONTACT_INFO.email} • {CONTACT_INFO.phone}
+              <strong>CeylonMemo</strong> • {CONTACT_INFO.email} •{" "}
+              {CONTACT_INFO.phone}
             </div>
             <button
               type="button"
@@ -5918,7 +5876,8 @@ export default function App() {
             >
               <div
                 style={{
-                  background: "linear-gradient(135deg, #0f5278 0%, #0284c7 100%)",
+                  background:
+                    "linear-gradient(135deg, #0f5278 0%, #0284c7 100%)",
                   color: "#ffffff",
                   padding: "16px 20px",
                   display: "flex",
@@ -5927,7 +5886,9 @@ export default function App() {
                 }}
               >
                 <div>
-                  <div style={{ fontWeight: "bold", fontSize: "18px" }}>CeylonMemo</div>
+                  <div style={{ fontWeight: "bold", fontSize: "18px" }}>
+                    CeylonMemo
+                  </div>
                   <div style={{ fontSize: "12px", color: "#e0f2fe" }}>
                     {isAdminLogin
                       ? "Admin Verification Portal"
@@ -5980,7 +5941,8 @@ export default function App() {
                           border: "none",
                           cursor: "pointer",
                           fontWeight: "bold",
-                          backgroundColor: authTab === "login" ? "#0f5278" : "transparent",
+                          backgroundColor:
+                            authTab === "login" ? "#0f5278" : "transparent",
                           color: authTab === "login" ? "#ffffff" : "#0f5278",
                         }}
                       >
@@ -5999,7 +5961,8 @@ export default function App() {
                           border: "none",
                           cursor: "pointer",
                           fontWeight: "bold",
-                          backgroundColor: authTab === "register" ? "#0f5278" : "transparent",
+                          backgroundColor:
+                            authTab === "register" ? "#0f5278" : "transparent",
                           color: authTab === "register" ? "#ffffff" : "#0f5278",
                         }}
                       >
@@ -6008,7 +5971,13 @@ export default function App() {
                     </div>
 
                     <div style={{ marginBottom: "12px" }}>
-                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
+                      <div
+                        style={{
+                          display: "grid",
+                          gridTemplateColumns: "1fr 1fr",
+                          gap: "8px",
+                        }}
+                      >
                         <button
                           type="button"
                           onClick={() => setSelectedRole("buyer")}
@@ -6018,8 +5987,11 @@ export default function App() {
                             cursor: "pointer",
                             fontWeight: "bold",
                             border:
-                              selectedRole === "buyer" ? "2px solid #0f5278" : "1px solid #bae6fd",
-                            backgroundColor: selectedRole === "buyer" ? "#fef08a" : "#f0f9ff",
+                              selectedRole === "buyer"
+                                ? "2px solid #0f5278"
+                                : "1px solid #bae6fd",
+                            backgroundColor:
+                              selectedRole === "buyer" ? "#fef08a" : "#f0f9ff",
                             color: "#0f5278",
                           }}
                         >
@@ -6034,8 +6006,11 @@ export default function App() {
                             cursor: "pointer",
                             fontWeight: "bold",
                             border:
-                              selectedRole === "seller" ? "2px solid #0f5278" : "1px solid #bae6fd",
-                            backgroundColor: selectedRole === "seller" ? "#fef08a" : "#f0f9ff",
+                              selectedRole === "seller"
+                                ? "2px solid #0f5278"
+                                : "1px solid #bae6fd",
+                            backgroundColor:
+                              selectedRole === "seller" ? "#fef08a" : "#f0f9ff",
                             color: "#0f5278",
                           }}
                         >
@@ -6046,7 +6021,11 @@ export default function App() {
 
                     <form
                       onSubmit={handleEmailAuth}
-                      style={{ display: "flex", flexDirection: "column", gap: "9px" }}
+                      style={{
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: "9px",
+                      }}
                     >
                       {authTab === "register" && (
                         <>
@@ -6117,12 +6096,14 @@ export default function App() {
                           <input
                             type="checkbox"
                             checked={agreedOffPlatform}
-                            onChange={(e) => setAgreedOffPlatform(e.target.checked)}
+                            onChange={(e) =>
+                              setAgreedOffPlatform(e.target.checked)
+                            }
                             style={{ marginTop: "2px" }}
                           />
                           <span>
-                            I agree that CeylonMemo is not responsible for transactions outside the
-                            platform.
+                            I agree that CeylonMemo is not responsible for
+                            transactions outside the platform.
                           </span>
                         </label>
                       )}
@@ -6145,12 +6126,23 @@ export default function App() {
                         {authBusy
                           ? "Please wait..."
                           : authTab === "login"
-                          ? `Sign In as ${selectedRole === "seller" ? "Seller" : "Buyer"}`
-                          : `Register as ${selectedRole === "seller" ? "Seller" : "Buyer"}`}
+                          ? `Sign In as ${
+                              selectedRole === "seller" ? "Seller" : "Buyer"
+                            }`
+                          : `Register as ${
+                              selectedRole === "seller" ? "Seller" : "Buyer"
+                            }`}
                       </button>
                     </form>
 
-                    <div style={{ marginTop: "12px", display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "8px" }}>
+                    <div
+                      style={{
+                        marginTop: "12px",
+                        display: "grid",
+                        gridTemplateColumns: "1fr 1fr 1fr",
+                        gap: "8px",
+                      }}
+                    >
                       <button
                         type="button"
                         disabled={authBusy}
@@ -6180,7 +6172,11 @@ export default function App() {
                 ) : (
                   <form
                     onSubmit={handleEmailAuth}
-                    style={{ display: "flex", flexDirection: "column", gap: "10px" }}
+                    style={{
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: "10px",
+                    }}
                   >
                     <input
                       type="email"
@@ -6229,12 +6225,30 @@ export default function App() {
                 )}
 
                 {authError && (
-                  <p style={{ marginTop: "10px", padding: "9px", borderRadius: "8px", backgroundColor: "#fee2e2", color: "#991b1b", fontSize: "12.5px" }}>
+                  <p
+                    style={{
+                      marginTop: "10px",
+                      padding: "9px",
+                      borderRadius: "8px",
+                      backgroundColor: "#fee2e2",
+                      color: "#991b1b",
+                      fontSize: "12.5px",
+                    }}
+                  >
                     {authError}
                   </p>
                 )}
                 {authSuccess && (
-                  <p style={{ marginTop: "10px", padding: "9px", borderRadius: "8px", backgroundColor: "#dcfce7", color: "#166534", fontSize: "12.5px" }}>
+                  <p
+                    style={{
+                      marginTop: "10px",
+                      padding: "9px",
+                      borderRadius: "8px",
+                      backgroundColor: "#dcfce7",
+                      color: "#166534",
+                      fontSize: "12.5px",
+                    }}
+                  >
                     {authSuccess}
                   </p>
                 )}
@@ -6251,7 +6265,14 @@ export default function App() {
   // =========================================================================
   if (profileLoading) {
     return (
-      <div style={{ padding: "40px", textAlign: "center", fontFamily: "sans-serif", color: "#0f5278" }}>
+      <div
+        style={{
+          padding: "40px",
+          textAlign: "center",
+          fontFamily: "sans-serif",
+          color: "#0f5278",
+        }}
+      >
         Loading your CeylonMemo profile...
       </div>
     );
@@ -6262,7 +6283,8 @@ export default function App() {
       <div
         style={{
           minHeight: "100vh",
-          background: "linear-gradient(160deg, #0f5278 0%, #38bdf8 55%, #fef9c3 100%)",
+          background:
+            "linear-gradient(160deg, #0f5278 0%, #38bdf8 55%, #fef9c3 100%)",
           padding: "24px 16px",
           fontFamily: "sans-serif",
           color: "#0c3b57",
@@ -6278,7 +6300,9 @@ export default function App() {
             border: "2px solid #bae6fd",
           }}
         >
-          <h3 style={{ marginTop: 0, color: "#0f5278" }}>Complete Your CeylonMemo Profile</h3>
+          <h3 style={{ marginTop: 0, color: "#0f5278" }}>
+            Complete Your CeylonMemo Profile
+          </h3>
           <form
             onSubmit={handleCompleteSocialProfile}
             style={{ display: "flex", flexDirection: "column", gap: "10px" }}
@@ -6312,7 +6336,8 @@ export default function App() {
                 checked={agreedOffPlatform}
                 onChange={(e) => setAgreedOffPlatform(e.target.checked)}
               />{" "}
-              I agree that CeylonMemo is not responsible for transactions outside the platform.
+              I agree that CeylonMemo is not responsible for transactions
+              outside the platform.
             </label>
             <button
               type="submit"
@@ -6329,8 +6354,14 @@ export default function App() {
               {authBusy ? "Saving..." : "Continue to CeylonMemo"}
             </button>
           </form>
-          {authError && <p style={{ color: "#991b1b", fontSize: "13px" }}>{authError}</p>}
-          <button type="button" onClick={handleLogout} style={{ marginTop: "12px", fontSize: "12px" }}>
+          {authError && (
+            <p style={{ color: "#991b1b", fontSize: "13px" }}>{authError}</p>
+          )}
+          <button
+            type="button"
+            onClick={handleLogout}
+            style={{ marginTop: "12px", fontSize: "12px" }}
+          >
             Sign Out
           </button>
         </div>
@@ -6348,15 +6379,19 @@ export default function App() {
   const latestSellerReq = mySellerRequests[0] || null;
   const isSellerPlanApproved =
     profile.role === "seller" &&
-    (profile.subscription_status === "active" || latestSellerReq?.status === "approved");
+    (profile.subscription_status === "active" ||
+      latestSellerReq?.status === "approved");
   const activeSellerPlan = isSellerPlanApproved
     ? getPlanById(latestSellerReq?.plan_tier || profile.subscription_tier)
     : null;
 
   if (profile.role === "seller" && !activeSellerPlan) {
     const isPendingApproval =
-      profile.subscription_status === "pending" || latestSellerReq?.status === "pending";
-    const pendingPlan = getPlanById(latestSellerReq?.plan_tier || profile.subscription_tier);
+      profile.subscription_status === "pending" ||
+      latestSellerReq?.status === "pending";
+    const pendingPlan = getPlanById(
+      latestSellerReq?.plan_tier || profile.subscription_tier
+    );
 
     return (
       <div
@@ -6384,7 +6419,13 @@ export default function App() {
               <h2 style={{ margin: 0, color: "#0f5278", fontSize: "20px" }}>
                 CeylonMemo — Seller Subscription &amp; Verification
               </h2>
-              <p style={{ margin: "3px 0 0", fontSize: "12.5px", color: "#475569" }}>
+              <p
+                style={{
+                  margin: "3px 0 0",
+                  fontSize: "12.5px",
+                  color: "#475569",
+                }}
+              >
                 {profile.shop_name || profile.full_name}
               </p>
             </div>
@@ -6417,7 +6458,8 @@ export default function App() {
               }}
             >
               <strong>Pending Admin Verification:</strong> Slip submitted for{" "}
-              <strong>{pendingPlan?.name}</strong> (Ref: {latestSellerReq?.reference_no}).
+              <strong>{pendingPlan?.name}</strong> (Ref:{" "}
+              {latestSellerReq?.reference_no}).
             </div>
           )}
 
@@ -6436,10 +6478,9 @@ export default function App() {
     activeSellerPlan?.id || profile.subscription_tier,
     isSellerPlanApproved ? "active" : profile.subscription_status
   );
+
   const normalizedQuery = searchQuery.trim().toLowerCase();
-
   const allVerifiedSouvenirs = enrichedSouvenirs.filter((s) => s.is_verified);
-
   const searchedVerifiedSouvenirs = allVerifiedSouvenirs.filter((s) => {
     if (!normalizedQuery) return true;
     const hay = `${s.title} ${s.category} ${s.artisan_name} ${s.origin_city} ${
@@ -6472,12 +6513,14 @@ export default function App() {
   const mySellerProducts = enrichedSouvenirs.filter(
     (s) =>
       s.seller_id === session.user.id ||
-      (profile.shop_name && s.artisan_name.toLowerCase() === profile.shop_name.toLowerCase())
+      (profile.shop_name &&
+        s.artisan_name.toLowerCase() === profile.shop_name.toLowerCase())
   );
   const mySellerOrders = orders.filter(
     (ord) =>
       ord.seller_id === session.user.id ||
-      (profile.shop_name && ord.artisan_name.toLowerCase() === profile.shop_name.toLowerCase())
+      (profile.shop_name &&
+        ord.artisan_name.toLowerCase() === profile.shop_name.toLowerCase())
   );
 
   const isSellerAtItemLimit =
@@ -6493,10 +6536,14 @@ export default function App() {
     activeSellerPlan.id !== "platinum" &&
     activeSellerPlan.id !== "diamond";
 
-  const pendingSubscriptionRequests = subscriptionRequests.filter((r) => r.status === "pending");
+  const pendingSubscriptionRequests = subscriptionRequests.filter(
+    (r) => r.status === "pending"
+  );
 
   const activeThread =
-    chatThreads.find((t) => t.key === selectedThreadKey) || chatThreads[0] || null;
+    chatThreads.find((t) => t.key === selectedThreadKey) ||
+    chatThreads[0] ||
+    null;
   const activeThreadMessages = activeThread
     ? chatMessages.filter((m) => m.thread_key === activeThread.key)
     : [];
@@ -6511,7 +6558,6 @@ export default function App() {
     const soldCount = salesCountMap[item.id] || 0;
     const { finalPrice, hasDiscount, discountPercent } = getEffectivePrice(item);
     const sellerTierPlan = getSellerPlanForItem(item);
-
     return (
       <div
         key={item.id}
@@ -6591,25 +6637,49 @@ export default function App() {
               marginBottom: "4px",
             }}
           >
-            <span style={{ fontSize: "13.5px", fontWeight: "bold", color: BUYER_THEME.primary }}>
+            <span
+              style={{
+                fontSize: "13.5px",
+                fontWeight: "bold",
+                color: BUYER_THEME.primary,
+              }}
+            >
               LKR {finalPrice.toLocaleString()}
             </span>
             {soldCount > 0 && (
-              <span style={{ fontSize: "10.5px", fontWeight: "bold", color: BUYER_THEME.muted }}>
+              <span
+                style={{
+                  fontSize: "10.5px",
+                  fontWeight: "bold",
+                  color: BUYER_THEME.muted,
+                }}
+              >
                 {soldCount} sold
               </span>
             )}
           </div>
 
-          <div style={{ fontSize: "11px", color: BUYER_THEME.muted, marginBottom: "4px" }}>
+          <div
+            style={{
+              fontSize: "11px",
+              color: BUYER_THEME.muted,
+              marginBottom: "4px",
+            }}
+          >
             {item.artisan_name}
           </div>
-
           {sellerTierPlan && (
-            <div style={{ marginBottom: "5px" }}>{renderSellerTierBadge(sellerTierPlan)}</div>
+            <div style={{ marginBottom: "5px" }}>
+              {renderSellerTierBadge(sellerTierPlan)}
+            </div>
           )}
-
-          <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "7px" }}>
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              marginBottom: "7px",
+            }}
+          >
             <span className="cm-verified-badge">
               <span className="cm-pulse-dot" />
               Verified
@@ -6658,7 +6728,7 @@ export default function App() {
       <style>{ANIMATION_STYLES}</style>
 
       <div style={{ maxWidth: "960px", margin: "0 auto" }}>
-        {/* Top Navigation Bar with Icon Buttons for Chat, Notification & Cart + Analyze for Seller/Admin */}
+        {/* Top Navigation Bar */}
         <div
           style={{
             backgroundColor: "#ffffff",
@@ -6705,9 +6775,19 @@ export default function App() {
                 {getInitials(profile.full_name || profile.shop_name)}
               </div>
             )}
+
             <div>
-              <div style={{ display: "flex", alignItems: "center", gap: "7px", flexWrap: "wrap" }}>
-                <h2 style={{ margin: 0, color: theme.primaryDark, fontSize: "18px" }}>
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "7px",
+                  flexWrap: "wrap",
+                }}
+              >
+                <h2
+                  style={{ margin: 0, color: theme.primaryDark, fontSize: "18px" }}
+                >
                   CeylonMemo
                 </h2>
                 <span
@@ -6738,13 +6818,21 @@ export default function App() {
                 )}
               </div>
               <div style={{ fontSize: "12px", color: theme.muted }}>
-                <strong>{profile.shop_name || profile.full_name || session.user.email}</strong>
+                <strong>
+                  {profile.shop_name || profile.full_name || session.user.email}
+                </strong>
               </div>
             </div>
           </div>
 
-          {/* Right Nav Icons: Chat, Notification, Cart (Buyer) / Analyze (Seller & Admin) */}
-          <div style={{ display: "flex", gap: "7px", flexWrap: "wrap", alignItems: "center" }}>
+          <div
+            style={{
+              display: "flex",
+              gap: "7px",
+              flexWrap: "wrap",
+              alignItems: "center",
+            }}
+          >
             {profile.role === "buyer" && (
               <>
                 <button
@@ -6904,7 +6992,6 @@ export default function App() {
             >
               Profile
             </button>
-
             <button
               type="button"
               onClick={handleLogout}
@@ -6924,9 +7011,9 @@ export default function App() {
           </div>
         </div>
 
-        {/* ===================================================================== */}
-        {/* BUYER PAGE (3-col Category Cards -> Click to view items + Cart + Memories) */}
-        {/* ===================================================================== */}
+        {/* ================================================================= */}
+        {/* BUYER VIEW */}
+        {/* ================================================================= */}
         {profile.role === "buyer" && (
           <div>
             {showNotifications && (
@@ -6940,29 +7027,53 @@ export default function App() {
                   padding: "12px",
                 }}
               >
-                <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "8px" }}>
-                  <strong style={{ color: BUYER_THEME.primaryDark, fontSize: "13px" }}>
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    marginBottom: "8px",
+                  }}
+                >
+                  <strong
+                    style={{ color: BUYER_THEME.primaryDark, fontSize: "13px" }}
+                  >
                     🔔 Order Notifications ({unreadCount} unread)
                   </strong>
                   <button
                     type="button"
                     onClick={() => setShowNotifications(false)}
-                    style={{ background: "none", border: "none", fontWeight: "bold", cursor: "pointer" }}
+                    style={{
+                      background: "none",
+                      border: "none",
+                      fontWeight: "bold",
+                      cursor: "pointer",
+                    }}
                   >
                     ✕
                   </button>
                 </div>
                 {buyerOrderNotifications.length === 0 ? (
-                  <div style={{ fontSize: "12.5px", color: BUYER_THEME.muted }}>
+                  <div
+                    style={{ fontSize: "12.5px", color: BUYER_THEME.muted }}
+                  >
                     No order notifications yet.
                   </div>
                 ) : (
-                  <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                  <div
+                    style={{
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: "6px",
+                    }}
+                  >
                     {buyerOrderNotifications.map((n) => (
                       <div
                         key={n.id}
                         onClick={() =>
-                          setReadNotificationIds((prev) => ({ ...prev, [n.id]: true }))
+                          setReadNotificationIds((prev) => ({
+                            ...prev,
+                            [n.id]: true,
+                          }))
                         }
                         style={{
                           padding: "8px 10px",
@@ -7020,15 +7131,21 @@ export default function App() {
               )}
             </div>
 
-            {/* If a category card is clicked OR a search query is typed, show items; otherwise show 3-col category cards */}
             {!buyerSelectedCategory && !normalizedQuery ? (
               <section style={{ marginBottom: "22px" }}>
                 <div style={{ marginBottom: "12px" }}>
-                  <h3 style={{ margin: 0, color: BUYER_THEME.primaryDark, fontSize: "17px" }}>
+                  <h3
+                    style={{
+                      margin: 0,
+                      color: BUYER_THEME.primaryDark,
+                      fontSize: "17px",
+                    }}
+                  >
                     Select a Category to Browse Items
                   </h3>
                   <div style={{ fontSize: "12px", color: BUYER_THEME.muted }}>
-                    3 cards per row • Click any card to view items &amp; add to cart
+                    3 cards per row • Click any card to view items &amp; add to
+                    cart
                   </div>
                 </div>
                 {renderThreeColCategoryGrid(
@@ -7051,17 +7168,24 @@ export default function App() {
                   }}
                 >
                   <div>
-                    <h3 style={{ margin: 0, color: BUYER_THEME.primaryDark, fontSize: "17px" }}>
+                    <h3
+                      style={{
+                        margin: 0,
+                        color: BUYER_THEME.primaryDark,
+                        fontSize: "17px",
+                      }}
+                    >
                       {buyerSelectedCategory || `Search: "${searchQuery}"`} (
                       {buyerDisplayedItems.length})
                     </h3>
                     {activeBuyerCategoryObj && (
-                      <div style={{ fontSize: "12px", color: BUYER_THEME.muted }}>
+                      <div
+                        style={{ fontSize: "12px", color: BUYER_THEME.muted }}
+                      >
                         {activeBuyerCategoryObj.specialNote}
                       </div>
                     )}
                   </div>
-
                   <button
                     type="button"
                     className="cm-btn"
@@ -7099,7 +7223,9 @@ export default function App() {
                   </div>
                 ) : (
                   <div className="cm-compact-grid">
-                    {buyerDisplayedItems.map((item) => renderCompactBuyerCard(item))}
+                    {buyerDisplayedItems.map((item) =>
+                      renderCompactBuyerCard(item)
+                    )}
                   </div>
                 )}
               </section>
@@ -7110,13 +7236,19 @@ export default function App() {
 
             {myBuyerOrders.length > 0 && (
               <div style={{ marginTop: "20px" }}>
-                <h4 style={{ margin: "0 0 10px", color: BUYER_THEME.primaryDark }}>
+                <h4
+                  style={{
+                    margin: "0 0 10px",
+                    color: BUYER_THEME.primaryDark,
+                  }}
+                >
                   My Hotel Delivery Orders
                 </h4>
                 <div className="cm-compact-grid">
                   {myBuyerOrders.map((ord) => {
                     const myReviewForOrder = reviews.find(
-                      (r) => r.order_id === ord.id && r.buyer_id === session.user.id
+                      (r) =>
+                        r.order_id === ord.id && r.buyer_id === session.user.id
                     );
                     return (
                       <div
@@ -7129,7 +7261,12 @@ export default function App() {
                           fontSize: "12px",
                         }}
                       >
-                        <div style={{ fontWeight: "bold", color: BUYER_THEME.primaryDark }}>
+                        <div
+                          style={{
+                            fontWeight: "bold",
+                            color: BUYER_THEME.primaryDark,
+                          }}
+                        >
                           {ord.item_title} × {ord.quantity}
                         </div>
                         <div style={{ fontWeight: "bold", margin: "2px 0" }}>
@@ -7165,9 +7302,9 @@ export default function App() {
           </div>
         )}
 
-        {/* ===================================================================== */}
-        {/* SELLER VIEW                                                           */}
-        {/* ===================================================================== */}
+        {/* ================================================================= */}
+        {/* SELLER VIEW */}
+        {/* ================================================================= */}
         {profile.role === "seller" && activeSellerPlan && (
           <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
             <div
@@ -7178,10 +7315,14 @@ export default function App() {
                 padding: "14px",
               }}
             >
-              <h4 style={{ margin: "0 0 10px", color: activeSellerPlan.theme.primaryDark }}>
+              <h4
+                style={{
+                  margin: "0 0 10px",
+                  color: activeSellerPlan.theme.primaryDark,
+                }}
+              >
                 List a New Product or Multi-Item Gift Box
               </h4>
-
               <form
                 onSubmit={handleAddSouvenir}
                 style={{ display: "flex", flexDirection: "column", gap: "8px" }}
@@ -7210,60 +7351,77 @@ export default function App() {
                 </div>
 
                 {currentSellerCatDef && (
-                  <div style={{ fontSize: "11.5px", color: activeSellerPlan.theme.muted }}>
-                    Category Examples: <strong>{currentSellerCatDef.examples}</strong>
+                  <div
+                    style={{
+                      fontSize: "11.5px",
+                      color: activeSellerPlan.theme.muted,
+                    }}
+                  >
+                    Category Examples:{" "}
+                    <strong>{currentSellerCatDef.examples}</strong>
                   </div>
                 )}
 
-                {category === GIFT_BOX_CATEGORY.name && !isGiftBoxRestrictedForSeller && (
-                  <div
-                    style={{
-                      backgroundColor: activeSellerPlan.theme.pageBg,
-                      border: `1.5px dashed ${activeSellerPlan.theme.border}`,
-                      borderRadius: "10px",
-                      padding: "10px",
-                      display: "flex",
-                      flexDirection: "column",
-                      gap: "8px",
-                    }}
-                  >
-                    <div style={{ fontSize: "12px", fontWeight: "bold" }}>
-                      Select categories inside this Gift Box:
+                {category === GIFT_BOX_CATEGORY.name &&
+                  !isGiftBoxRestrictedForSeller && (
+                    <div
+                      style={{
+                        backgroundColor: activeSellerPlan.theme.pageBg,
+                        border: `1.5px dashed ${activeSellerPlan.theme.border}`,
+                        borderRadius: "10px",
+                        padding: "10px",
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: "8px",
+                      }}
+                    >
+                      <div style={{ fontSize: "12px", fontWeight: "bold" }}>
+                        Select categories inside this Gift Box:
+                      </div>
+                      <div
+                        style={{
+                          display: "flex",
+                          gap: "6px",
+                          flexWrap: "wrap",
+                        }}
+                      >
+                        {MAIN_10_CATEGORIES.map((c) => {
+                          const checked = giftBoxIncludedCats.includes(c.name);
+                          return (
+                            <button
+                              key={c.name}
+                              type="button"
+                              onClick={() => toggleGiftBoxCategoryTag(c.name)}
+                              style={{
+                                padding: "4px 9px",
+                                borderRadius: "999px",
+                                border: `1px solid ${activeSellerPlan.theme.border}`,
+                                backgroundColor: checked
+                                  ? activeSellerPlan.theme.primaryDark
+                                  : "#ffffff",
+                                color: checked
+                                  ? "#ffffff"
+                                  : activeSellerPlan.theme.text,
+                                fontWeight: "bold",
+                                fontSize: "11px",
+                                cursor: "pointer",
+                              }}
+                            >
+                              {checked ? "✓ " : "+ "}
+                              {c.name}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <input
+                        type="text"
+                        placeholder="List items inside gift box"
+                        value={giftBoxContentsList}
+                        onChange={(e) => setGiftBoxContentsList(e.target.value)}
+                        style={compactInputStyle}
+                      />
                     </div>
-                    <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
-                      {MAIN_10_CATEGORIES.map((c) => {
-                        const checked = giftBoxIncludedCats.includes(c.name);
-                        return (
-                          <button
-                            key={c.name}
-                            type="button"
-                            onClick={() => toggleGiftBoxCategoryTag(c.name)}
-                            style={{
-                              padding: "4px 9px",
-                              borderRadius: "999px",
-                              border: `1px solid ${activeSellerPlan.theme.border}`,
-                              backgroundColor: checked ? activeSellerPlan.theme.primaryDark : "#ffffff",
-                              color: checked ? "#ffffff" : activeSellerPlan.theme.text,
-                              fontWeight: "bold",
-                              fontSize: "11px",
-                              cursor: "pointer",
-                            }}
-                          >
-                            {checked ? "✓ " : "+ "}
-                            {c.name}
-                          </button>
-                        );
-                      })}
-                    </div>
-                    <input
-                      type="text"
-                      placeholder="List items inside gift box"
-                      value={giftBoxContentsList}
-                      onChange={(e) => setGiftBoxContentsList(e.target.value)}
-                      style={compactInputStyle}
-                    />
-                  </div>
-                )}
+                  )}
 
                 <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
                   <input
@@ -7323,7 +7481,14 @@ export default function App() {
                   style={compactInputStyle}
                 />
 
-                <div style={{ display: "flex", gap: "12px", flexWrap: "wrap", fontSize: "12px" }}>
+                <div
+                  style={{
+                    display: "flex",
+                    gap: "12px",
+                    flexWrap: "wrap",
+                    fontSize: "12px",
+                  }}
+                >
                   <label>
                     Photos (up to 4):{" "}
                     <input
@@ -7341,7 +7506,9 @@ export default function App() {
                     <input
                       type="file"
                       accept="video/*"
-                      onChange={(e) => setVideoFile(e.target.files?.[0] || null)}
+                      onChange={(e) =>
+                        setVideoFile(e.target.files?.[0] || null)
+                      }
                     />
                   </label>
                   <label>
@@ -7357,7 +7524,11 @@ export default function App() {
                 <button
                   type="submit"
                   className="cm-btn"
-                  disabled={uploading || isSellerAtItemLimit || isGiftBoxRestrictedForSeller}
+                  disabled={
+                    uploading ||
+                    isSellerAtItemLimit ||
+                    isGiftBoxRestrictedForSeller
+                  }
                   style={{
                     padding: "10px",
                     borderRadius: "9px",
@@ -7371,16 +7542,26 @@ export default function App() {
                   {uploading ? "Uploading..." : "List Item"}
                 </button>
               </form>
-
               {statusMsg && (
-                <p style={{ margin: "8px 0 0", fontSize: "12.5px", fontWeight: "bold" }}>
+                <p
+                  style={{
+                    margin: "8px 0 0",
+                    fontSize: "12.5px",
+                    fontWeight: "bold",
+                  }}
+                >
                   {statusMsg}
                 </p>
               )}
             </div>
 
             <div>
-              <h4 style={{ margin: "0 0 10px", color: activeSellerPlan.theme.primaryDark }}>
+              <h4
+                style={{
+                  margin: "0 0 10px",
+                  color: activeSellerPlan.theme.primaryDark,
+                }}
+              >
                 My Listed Items ({mySellerProducts.length})
               </h4>
               <div className="cm-compact-grid">
@@ -7397,15 +7578,25 @@ export default function App() {
                         fontSize: "12px",
                       }}
                     >
-                      <div style={{ fontWeight: "bold", marginBottom: "3px" }}>{item.title}</div>
-                      <div style={{ fontWeight: "bold", color: activeSellerPlan.theme.primaryDark }}>
-                        LKR {finalPrice.toLocaleString()} • Stock: {item.stock_qty}
+                      <div style={{ fontWeight: "bold", marginBottom: "3px" }}>
+                        {item.title}
+                      </div>
+                      <div
+                        style={{
+                          fontWeight: "bold",
+                          color: activeSellerPlan.theme.primaryDark,
+                        }}
+                      >
+                        LKR {finalPrice.toLocaleString()} • Stock:{" "}
+                        {item.stock_qty}
                       </div>
                       <div style={{ margin: "4px 0 7px" }}>
                         {item.is_verified ? (
                           <span className="cm-verified-badge">Verified</span>
                         ) : (
-                          <span className="cm-pending-badge">Pending Approval</span>
+                          <span className="cm-pending-badge">
+                            Pending Approval
+                          </span>
                         )}
                       </div>
                       <button
@@ -7432,7 +7623,12 @@ export default function App() {
             </div>
 
             <div>
-              <h4 style={{ margin: "0 0 10px", color: activeSellerPlan.theme.primaryDark }}>
+              <h4
+                style={{
+                  margin: "0 0 10px",
+                  color: activeSellerPlan.theme.primaryDark,
+                }}
+              >
                 Incoming Hotel Delivery Orders ({mySellerOrders.length})
               </h4>
               <div className="cm-compact-grid">
@@ -7455,12 +7651,22 @@ export default function App() {
                     <div style={{ marginTop: "6px" }}>
                       <select
                         value={ord.status}
-                        onChange={(e) => handleUpdateOrderStatus(ord.id, e.target.value)}
-                        style={{ ...compactInputStyle, width: "100%", padding: "5px" }}
+                        onChange={(e) =>
+                          handleUpdateOrderStatus(ord.id, e.target.value)
+                        }
+                        style={{
+                          ...compactInputStyle,
+                          width: "100%",
+                          padding: "5px",
+                        }}
                       >
                         <option value="Pending">Pending</option>
-                        <option value="Packed for Hotel">Packed for Hotel</option>
-                        <option value="Delivered to Hotel">Delivered to Hotel</option>
+                        <option value="Packed for Hotel">
+                          Packed for Hotel
+                        </option>
+                        <option value="Delivered to Hotel">
+                          Delivered to Hotel
+                        </option>
                       </select>
                     </div>
                   </div>
@@ -7470,9 +7676,9 @@ export default function App() {
           </div>
         )}
 
-        {/* ===================================================================== */}
-        {/* ADMIN VIEW                                                            */}
-        {/* ===================================================================== */}
+        {/* ================================================================= */}
+        {/* ADMIN VIEW */}
+        {/* ================================================================= */}
         {profile.role === "admin" && (
           <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
             <div
@@ -7484,10 +7690,17 @@ export default function App() {
               }}
             >
               <h4 style={{ margin: "0 0 10px", color: ADMIN_THEME.primaryDark }}>
-                Seller Subscription Payment Approvals ({pendingSubscriptionRequests.length} Pending)
+                Seller Subscription Payment Approvals (
+                {pendingSubscriptionRequests.length} Pending)
               </h4>
               {pendingSubscriptionRequests.length === 0 ? (
-                <p style={{ fontSize: "12.5px", color: ADMIN_THEME.muted, margin: 0 }}>
+                <p
+                  style={{
+                    fontSize: "12.5px",
+                    color: ADMIN_THEME.muted,
+                    margin: 0,
+                  }}
+                >
                   No pending subscription payment requests.
                 </p>
               ) : (
@@ -7507,7 +7720,8 @@ export default function App() {
                       >
                         <div style={{ fontWeight: "bold" }}>{req.shop_name}</div>
                         <div>
-                          {planObj?.name} • LKR {req.amount_lkr.toLocaleString()}
+                          {planObj?.name} • LKR{" "}
+                          {req.amount_lkr.toLocaleString()}
                         </div>
                         <div>Ref: {req.reference_no}</div>
                         {req.slip_url && (
@@ -7529,10 +7743,18 @@ export default function App() {
                             View Slip
                           </button>
                         )}
-                        <div style={{ display: "flex", gap: "5px", marginTop: "6px" }}>
+                        <div
+                          style={{
+                            display: "flex",
+                            gap: "5px",
+                            marginTop: "6px",
+                          }}
+                        >
                           <button
                             type="button"
-                            onClick={() => handleAdminReviewSubscription(req, "approved")}
+                            onClick={() =>
+                              handleAdminReviewSubscription(req, "approved")
+                            }
                             style={{
                               flex: 1,
                               padding: "5px",
@@ -7549,7 +7771,9 @@ export default function App() {
                           </button>
                           <button
                             type="button"
-                            onClick={() => handleAdminReviewSubscription(req, "rejected")}
+                            onClick={() =>
+                              handleAdminReviewSubscription(req, "rejected")
+                            }
                             style={{
                               flex: 1,
                               padding: "5px",
@@ -7607,7 +7831,9 @@ export default function App() {
                         padding: "5px 8px",
                         borderRadius: "7px",
                         border: "none",
-                        backgroundColor: item.is_verified ? "#eab308" : "#16a34a",
+                        backgroundColor: item.is_verified
+                          ? "#eab308"
+                          : "#16a34a",
                         color: item.is_verified ? "#0f172a" : "#ffffff",
                         fontWeight: "bold",
                         fontSize: "11px",
@@ -7624,7 +7850,9 @@ export default function App() {
         )}
 
         {dataNotice && (
-          <p style={{ fontSize: "12px", color: theme.muted, marginTop: "12px" }}>{dataNotice}</p>
+          <p style={{ fontSize: "12px", color: theme.muted, marginTop: "12px" }}>
+            {dataNotice}
+          </p>
         )}
 
         {/* Order-Linked Chat Drawer */}
@@ -7671,12 +7899,25 @@ export default function App() {
             </div>
 
             {chatThreads.length === 0 ? (
-              <div style={{ padding: "16px", fontSize: "12.5px", color: theme.muted }}>
+              <div
+                style={{
+                  padding: "16px",
+                  fontSize: "12.5px",
+                  color: theme.muted,
+                }}
+              >
                 No order threads available yet.
               </div>
             ) : (
               <div style={{ padding: "10px 12px" }}>
-                <div style={{ display: "flex", gap: "5px", flexWrap: "wrap", marginBottom: "8px" }}>
+                <div
+                  style={{
+                    display: "flex",
+                    gap: "5px",
+                    flexWrap: "wrap",
+                    marginBottom: "8px",
+                  }}
+                >
                   {chatThreads.map((t) => (
                     <button
                       key={t.key}
@@ -7687,8 +7928,13 @@ export default function App() {
                         borderRadius: "999px",
                         border: `1px solid ${theme.border}`,
                         backgroundColor:
-                          activeThread?.key === t.key ? theme.primaryDark : theme.accentSoft,
-                        color: activeThread?.key === t.key ? "#ffffff" : theme.primaryDark,
+                          activeThread?.key === t.key
+                            ? theme.primaryDark
+                            : theme.accentSoft,
+                        color:
+                          activeThread?.key === t.key
+                            ? "#ffffff"
+                            : theme.primaryDark,
                         fontSize: "11px",
                         fontWeight: "bold",
                         cursor: "pointer",
@@ -7714,7 +7960,14 @@ export default function App() {
                   }}
                 >
                   {activeThreadMessages.length === 0 ? (
-                    <div style={{ fontSize: "11.5px", color: theme.muted, textAlign: "center", marginTop: "55px" }}>
+                    <div
+                      style={{
+                        fontSize: "11.5px",
+                        color: theme.muted,
+                        textAlign: "center",
+                        marginTop: "55px",
+                      }}
+                    >
                       Send a message about this hotel order.
                     </div>
                   ) : (
@@ -7723,10 +7976,14 @@ export default function App() {
                         key={m.id}
                         style={{
                           alignSelf:
-                            m.sender_role === profile.role ? "flex-end" : "flex-start",
+                            m.sender_role === profile.role
+                              ? "flex-end"
+                              : "flex-start",
                           maxWidth: "82%",
                           backgroundColor:
-                            m.sender_role === profile.role ? theme.accentSoft : "#ffffff",
+                            m.sender_role === profile.role
+                              ? theme.accentSoft
+                              : "#ffffff",
                           border: `1px solid ${theme.border}`,
                           borderRadius: "9px",
                           padding: "6px 9px",
@@ -7734,7 +7991,13 @@ export default function App() {
                         }}
                       >
                         <div>{m.text}</div>
-                        <div style={{ fontSize: "10px", opacity: 0.7, marginTop: "2px" }}>
+                        <div
+                          style={{
+                            fontSize: "10px",
+                            opacity: 0.7,
+                            marginTop: "2px",
+                          }}
+                        >
                           {m.sender_name} • {m.time}
                         </div>
                       </div>
@@ -7742,13 +8005,20 @@ export default function App() {
                   )}
                 </div>
 
-                <form onSubmit={handleSendChatMessage} style={{ display: "flex", gap: "6px" }}>
+                <form
+                  onSubmit={handleSendChatMessage}
+                  style={{ display: "flex", gap: "6px" }}
+                >
                   <input
                     type="text"
                     placeholder="Type a message..."
                     value={chatDraft}
                     onChange={(e) => setChatDraft(e.target.value)}
-                    style={{ ...compactInputStyle, flex: 1, padding: "7px 9px" }}
+                    style={{
+                      ...compactInputStyle,
+                      flex: 1,
+                      padding: "7px 9px",
+                    }}
                   />
                   <button
                     type="submit"
@@ -7825,12 +8095,18 @@ export default function App() {
                   ✕
                 </button>
               </div>
-
               <form
                 onSubmit={handleSaveProfile}
-                style={{ padding: "16px 18px", display: "flex", flexDirection: "column", gap: "10px" }}
+                style={{
+                  padding: "16px 18px",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "10px",
+                }}
               >
-                <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+                <div
+                  style={{ display: "flex", alignItems: "center", gap: "12px" }}
+                >
                   {previewAvatar ? (
                     <img
                       src={previewAvatar}
@@ -7865,7 +8141,6 @@ export default function App() {
                     style={{ fontSize: "12px" }}
                   />
                 </div>
-
                 <input
                   type="text"
                   placeholder="Full Name"
@@ -7896,7 +8171,6 @@ export default function App() {
                   onChange={(e) => setEditCity(e.target.value)}
                   style={compactInputStyle}
                 />
-
                 <button
                   type="submit"
                   disabled={savingProfile}
@@ -7912,9 +8186,15 @@ export default function App() {
                 >
                   {savingProfile ? "Saving..." : "Save Profile"}
                 </button>
-
                 {profileStatusMsg && (
-                  <p style={{ margin: 0, fontSize: "12.5px", fontWeight: "bold", color: "#15803d" }}>
+                  <p
+                    style={{
+                      margin: 0,
+                      fontSize: "12.5px",
+                      fontWeight: "bold",
+                      color: "#15803d",
+                    }}
+                  >
                     {profileStatusMsg}
                   </p>
                 )}
@@ -7976,8 +8256,16 @@ export default function App() {
                   ✕
                 </button>
               </div>
-              <div style={{ padding: "18px", maxHeight: "82vh", overflowY: "auto" }}>
-                {renderSubscriptionPlansGrid(activeSellerPlan?.id || profile.subscription_tier)}
+              <div
+                style={{
+                  padding: "18px",
+                  maxHeight: "82vh",
+                  overflowY: "auto",
+                }}
+              >
+                {renderSubscriptionPlansGrid(
+                  activeSellerPlan?.id || profile.subscription_tier
+                )}
               </div>
             </div>
           </div>
@@ -7994,34 +8282,3 @@ export default function App() {
     </div>
   );
 }
-
-const inputStyle: React.CSSProperties = {
-  padding: "10px 12px",
-  borderRadius: "8px",
-  border: "1px solid #bae6fd",
-  fontSize: "14px",
-  outline: "none",
-  backgroundColor: "#ffffff",
-  color: "#0c3b57",
-};
-
-const compactInputStyle: React.CSSProperties = {
-  padding: "8px 10px",
-  borderRadius: "8px",
-  border: "1px solid #cbd5e1",
-  fontSize: "13px",
-  outline: "none",
-  backgroundColor: "#ffffff",
-  color: "#0f172a",
-};
-
-const socialBtnStyle: React.CSSProperties = {
-  padding: "9px 8px",
-  borderRadius: "8px",
-  border: "1px solid #bae6fd",
-  backgroundColor: "#f0f9ff",
-  color: "#0f5278",
-  fontWeight: "bold",
-  fontSize: "12.5px",
-  cursor: "pointer",
-};
