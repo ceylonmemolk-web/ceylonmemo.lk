@@ -1118,6 +1118,12 @@ export default function App() {
             },
           ])
           .select();
+        
+         if (reqErr) {
+               setPaymentMsg("Database save failed: " + reqErr.message);
+               setSubmittingPayment(false);
+         return;
+          }
 
         const savedRecord: SubscriptionRequest =
           !reqErr && insertedData?.[0]
