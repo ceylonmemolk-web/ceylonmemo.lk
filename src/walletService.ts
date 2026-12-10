@@ -180,7 +180,11 @@ export async function updatePayoutRequestStatus(
   return next;
 }
 
-function isWithinDateRange(isoDate: string, startIso?: string, endIso?: string): boolean {
+function isWithinDateRange(
+  isoDate: string,
+  startIso?: string,
+  endIso?: string
+): boolean {
   if (!startIso && !endIso) return true;
   const t = new Date(isoDate).getTime();
   if (isNaN(t)) return true;
@@ -201,8 +205,18 @@ function resolveSellerCommissionPercent(params: {
   profile?: Profile | null;
   sellerTiersMap?: Record<string, SubscriptionTierId>;
   subscriptionRequests?: SubscriptionRequest[];
-}): { tierId: SubscriptionTierId | null; plan: SubscriptionPlan | null; commissionPercent: number } {
-  const { sellerId, shopName, profile, sellerTiersMap, subscriptionRequests } = params;
+}): {
+  tierId: SubscriptionTierId | null;
+  plan: SubscriptionPlan | null;
+  commissionPercent: number;
+} {
+  const {
+    sellerId,
+    shopName,
+    profile,
+    sellerTiersMap,
+    subscriptionRequests,
+  } = params;
 
   let tierId: SubscriptionTierId | null = null;
   if (profile && profile.id === sellerId && profile.subscription_tier) {
