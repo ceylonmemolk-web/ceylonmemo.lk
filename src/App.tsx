@@ -61,6 +61,14 @@ import {
   uploadMediaFile,
 } from "./marketplaceService";
 import {
+  calculateAdminWallet,
+  calculateSellerWallet,
+  createPayoutRequest,
+  loadPayoutRequests,
+  type PayoutRequest,
+  updatePayoutRequestStatus,
+} from "./walletService";
+import {
   AdminSlipViewerModal,
   PlanPaymentModal,
   SubscriptionPlansGrid,
@@ -72,6 +80,7 @@ import {
   SellerEditProductModal,
   WriteReviewModal,
 } from "./CommerceModals";
+import { AdminWalletModal, SellerWalletModal } from "./WalletModals";
 
 export default function App() {
   const [souvenirs, setSouvenirs] = useState<Souvenir[]>([]);
@@ -86,6 +95,19 @@ export default function App() {
   const [subscriptionRequests, setSubscriptionRequests] = useState<
     SubscriptionRequest[]
   >([]);
+  const [payoutRequests, setPayoutRequests] = useState<PayoutRequest[]>([]);
+  const [showSellerWalletModal, setShowSellerWalletModal] = useState(false);
+  const [showAdminWalletModal, setShowAdminWalletModal] = useState(false);
+  const [submittingPayout, setSubmittingPayout] = useState(false);
+  const [payoutMsg, setPayoutMsg] = useState("");
+  const [walletStartDate, setWalletStartDate] = useState<string>(() => {
+    const d = new Date();
+    d.setMonth(d.getMonth() - 1);
+    return toIsoDateInput(d);
+  });
+  const [walletEndDate, setWalletEndDate] = useState<string>(() =>
+    toIsoDateInput(new Date())
+  );
 
   const [memories, setMemories] = useState<KeepsakeMemory[]>(() =>
     readLocalMemories()
@@ -367,6 +389,81 @@ export default function App() {
       }, 0),
     [cartItems]
   );
+
+  const currentSellerWallet = useMemo(() => {
+    if (!session?.user || !profile || profile.role !== "seller") return null;
+    return calculateSellerWallet({
+      sellerId: session.user.id,
+      sellerName: profile.full_name || "Seller",
+      shopName: profile.shop_name || profile.full_name || "Shop",
+      orders,
+      payoutRequests,
+      profile,
+      sellerTiersMap,
+      subscriptionRequests,
+    });
+  }, [
+    session,
+    profile,
+    orders,
+    payoutRequests,
+    sellerTiersMap,
+    subscriptionRequests,
+  ]);
+
+  const adminWalletSummary = useMemo(
+    () =>
+      calculateAdminWallet({
+        orders,
+        payoutRequests,
+        subscriptionRequests,
+        sellerTiersMap,
+        startDate: walletStartDate,
+        endDate: walletEndDate,
+      }),
+    [
+      orders,
+      payoutRequests,
+      subscriptionRequests,
+      sellerTiersMap,
+      walletStartDate,
+      walletEndDate,
+    ]
+  );
+
+  async function handleSellerPayoutRequest(params: {
+    amountLkr: number;
+    bankName: string;
+    accountNumber: string;
+    accountHolder: string;
+    note: string;
+  }) {
+    if (!session?.user || !profile) return;
+    setSubmittingPayout(true);
+    setPayoutMsg("");
+    try {
+      const updated = await createPayoutRequest({
+        sellerId: session.user.id,
+        sellerName: profile.full_name || "Seller",
+        shopName: profile.shop_name || profile.full_name || "Shop",
+        ...params,
+      });
+      setPayoutRequests(updated);
+      setPayoutMsg(
+        "Payout request submitted! Admin will process your transfer shortly."
+      );
+    } finally {
+      setSubmittingPayout(false);
+    }
+  }
+
+  async function handleAdminUpdatePayoutStatus(
+    payoutId: string,
+    status: "paid" | "rejected"
+  ) {
+    const updated = await updatePayoutRequestStatus(payoutId, status);
+    setPayoutRequests(updated);
+  }
 
   function addItemToCart(item: Souvenir, qtyToAdd = 1) {
     const maxStock = Math.max(1, item.stock_qty || 1);
@@ -820,6 +917,8 @@ export default function App() {
     setShowChatDrawer(false);
     setShowCartModal(false);
     setShowAnalyticsModal(false);
+    setShowSellerWalletModal(false);
+    setShowAdminWalletModal(false);
     setShowChangePlanModal(false);
     setShowProfileModal(true);
   }
@@ -1014,6 +1113,7 @@ export default function App() {
     void loadOrders();
     void loadProductReviews();
     void loadSubscriptionRequests();
+    void loadPayoutRequests().then(setPayoutRequests);
 
     supabase.auth.getSession().then(({ data }) => {
       const currentSession = data.session ?? null;
@@ -1035,6 +1135,8 @@ export default function App() {
           setShowChatDrawer(false);
           setShowCartModal(false);
           setShowAnalyticsModal(false);
+          setShowSellerWalletModal(false);
+          setShowAdminWalletModal(false);
           setCartItems([]);
         }
       }
@@ -1145,6 +1247,8 @@ export default function App() {
     setShowNotifications(false);
     setShowCartModal(false);
     setShowAnalyticsModal(false);
+    setShowSellerWalletModal(false);
+    setShowAdminWalletModal(false);
     const targetKey = threadKey || chatThreads[0]?.threadKey || "";
     setSelectedThreadKey(targetKey);
     setShowChatDrawer(true);
@@ -1408,6 +1512,8 @@ export default function App() {
     setShowChatDrawer(false);
     setShowCartModal(false);
     setShowAnalyticsModal(false);
+    setShowSellerWalletModal(false);
+    setShowAdminWalletModal(false);
     setShowAuthModal(false);
     setIsAdminLogin(false);
     setCartItems([]);
@@ -1828,6 +1934,49 @@ export default function App() {
                   >
                     {totalCartUnits}
                   </span>
+                </button>
+              )}
+
+              {profile?.role === "seller" && (
+                <button
+                  type="button"
+                  className="cm-btn"
+                  onClick={() => {
+                    setPayoutMsg("");
+                    setShowSellerWalletModal(true);
+                  }}
+                  style={{
+                    backgroundColor: "#fef08a",
+                    color: "#713f12",
+                    border: "none",
+                    borderRadius: "8px",
+                    padding: "8px 12px",
+                    fontWeight: "bold",
+                    fontSize: "12.5px",
+                    cursor: "pointer",
+                  }}
+                >
+                  💼 Wallet
+                </button>
+              )}
+
+              {profile?.role === "admin" && (
+                <button
+                  type="button"
+                  className="cm-btn"
+                  onClick={() => setShowAdminWalletModal(true)}
+                  style={{
+                    backgroundColor: "#bae6fd",
+                    color: "#0f5278",
+                    border: "none",
+                    borderRadius: "8px",
+                    padding: "8px 12px",
+                    fontWeight: "bold",
+                    fontSize: "12.5px",
+                    cursor: "pointer",
+                  }}
+                >
+                  🏦 Wallet
                 </button>
               )}
 
@@ -3013,6 +3162,30 @@ export default function App() {
                     <button
                       type="button"
                       className="cm-btn"
+                      onClick={() => {
+                        setPayoutMsg("");
+                        setShowSellerWalletModal(true);
+                      }}
+                      style={{
+                        backgroundColor: "#fef08a",
+                        color: "#713f12",
+                        border: "1.5px solid #ca8a04",
+                        borderRadius: "9px",
+                        padding: "9px 14px",
+                        fontWeight: "bold",
+                        fontSize: "12.5px",
+                        cursor: "pointer",
+                      }}
+                    >
+                      💼 My Wallet (LKR{" "}
+                      {(
+                        currentSellerWallet?.availableForPayoutLkr ?? 0
+                      ).toLocaleString()}
+                      )
+                    </button>
+                    <button
+                      type="button"
+                      className="cm-btn"
                       onClick={() => setShowAnalyticsModal(true)}
                       style={{
                         backgroundColor: "#ffffff",
@@ -3433,23 +3606,44 @@ export default function App() {
                       activate seller tiers
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    className="cm-btn"
-                    onClick={() => setShowAnalyticsModal(true)}
-                    style={{
-                      backgroundColor: ADMIN_THEME.primaryDark,
-                      color: "#ffffff",
-                      border: "none",
-                      borderRadius: "8px",
-                      padding: "8px 14px",
-                      fontWeight: "bold",
-                      fontSize: "12.5px",
-                      cursor: "pointer",
-                    }}
+                  <div
+                    style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}
                   >
-                    📊 Platform Analytics
-                  </button>
+                    <button
+                      type="button"
+                      className="cm-btn"
+                      onClick={() => setShowAdminWalletModal(true)}
+                      style={{
+                        backgroundColor: "#e0f2fe",
+                        color: ADMIN_THEME.primaryDark,
+                        border: `1.5px solid ${ADMIN_THEME.primary}`,
+                        borderRadius: "8px",
+                        padding: "8px 14px",
+                        fontWeight: "bold",
+                        fontSize: "12.5px",
+                        cursor: "pointer",
+                      }}
+                    >
+                      🏦 Admin Wallet
+                    </button>
+                    <button
+                      type="button"
+                      className="cm-btn"
+                      onClick={() => setShowAnalyticsModal(true)}
+                      style={{
+                        backgroundColor: ADMIN_THEME.primaryDark,
+                        color: "#ffffff",
+                        border: "none",
+                        borderRadius: "8px",
+                        padding: "8px 14px",
+                        fontWeight: "bold",
+                        fontSize: "12.5px",
+                        cursor: "pointer",
+                      }}
+                    >
+                      📊 Platform Analytics
+                    </button>
+                  </div>
                 </div>
 
                 {subscriptionRequests.length === 0 ? (
@@ -3571,20 +3765,19 @@ export default function App() {
                 )}
               </section>
             )}
-
-            <section style={{ marginBottom: "28px" }}>
+            <section style={{ marginTop: "20px" }}>
               <h2
                 style={{
-                  margin: "0 0 14px",
+                  margin: "0 0 12px",
                   fontSize: "20px",
                   color: activeTheme.primaryDark,
                 }}
               >
                 {profile.role === "buyer"
-                  ? "Browse Souvenirs & Curated Gift Boxes"
+                  ? "Available Keepsakes & Gift Boxes"
                   : profile.role === "seller"
-                  ? "My Listed Souvenirs & Gift Boxes"
-                  : "All Souvenir & Gift Box Listings (Admin Moderation)"}
+                  ? "My Listed Souvenirs"
+                  : "All Marketplace Listings"}
               </h2>
 
               {visibleSouvenirs.length === 0 ? (
@@ -3596,10 +3789,9 @@ export default function App() {
                     padding: "24px",
                     textAlign: "center",
                     fontSize: "13.5px",
-                    color: "#475569",
                   }}
                 >
-                  No listings match your current filter.
+                  No listings found for your current filter.
                 </div>
               ) : (
                 <div
@@ -3615,8 +3807,6 @@ export default function App() {
                       getEffectivePrice(item);
                     const stat = ratingStatsMap[item.id];
                     const sellerPlan = getSellerPlanForItem(item);
-                    const maxStock = Math.max(1, item.stock_qty || 1);
-
                     return (
                       <div
                         key={item.id}
@@ -3624,7 +3814,7 @@ export default function App() {
                         onClick={() => openProductDetailModal(item)}
                         style={{
                           backgroundColor: "#ffffff",
-                          border: `1px solid ${activeTheme.border}`,
+                          border: `1.5px solid ${activeTheme.border}`,
                           borderRadius: "12px",
                           padding: "14px",
                           display: "flex",
@@ -3679,7 +3869,7 @@ export default function App() {
                             )}
                           </div>
 
-                          <h3
+                          <h4
                             style={{
                               margin: "0 0 4px",
                               fontSize: "15.5px",
@@ -3687,7 +3877,7 @@ export default function App() {
                             }}
                           >
                             {item.title}
-                          </h3>
+                          </h4>
                           <div style={{ fontSize: "12px", color: "#475569" }}>
                             {item.category} • {item.artisan_name}
                             {item.origin_city ? ` (${item.origin_city})` : ""}
@@ -3695,6 +3885,18 @@ export default function App() {
                           <div
                             style={{
                               fontSize: "11.5px",
+                              color: "#475569",
+                              marginTop: "3px",
+                            }}
+                          >
+                            Stock: {item.stock_qty} •{" "}
+                            {item.hotel_delivery
+                              ? "Hotel Delivery Available"
+                              : "Pickup / Local"}
+                          </div>
+                          <div
+                            style={{
+                              fontSize: "12px",
                               color: "#854d0e",
                               marginTop: "4px",
                               fontWeight: "bold",
@@ -3741,83 +3943,92 @@ export default function App() {
                                 LKR {item.price.toLocaleString()}
                               </span>
                             )}
-                            <div
-                              style={{ fontSize: "11px", color: "#64748b" }}
-                            >
-                              Stock: {maxStock}
-                            </div>
                           </div>
 
-                          {profile.role === "buyer" && (
-                            <button
-                              type="button"
-                              className="cm-btn"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                addItemToCart(item, 1);
-                              }}
-                              style={{
-                                backgroundColor: BUYER_THEME.primaryDark,
-                                color: "#ffffff",
-                                border: "none",
-                                borderRadius: "8px",
-                                padding: "7px 12px",
-                                fontWeight: "bold",
-                                fontSize: "12px",
-                                cursor: "pointer",
-                              }}
-                            >
-                              + Add to Cart
-                            </button>
-                          )}
+                          <div
+                            style={{ display: "flex", gap: "6px" }}
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            {profile.role === "buyer" && (
+                              <button
+                                type="button"
+                                className="cm-btn"
+                                onClick={() => addItemToCart(item, 1)}
+                                style={{
+                                  backgroundColor: BUYER_THEME.primaryDark,
+                                  color: "#ffffff",
+                                  border: "none",
+                                  borderRadius: "7px",
+                                  padding: "6px 11px",
+                                  fontSize: "12px",
+                                  fontWeight: "bold",
+                                  cursor: "pointer",
+                                }}
+                              >
+                                + Add to Cart
+                              </button>
+                            )}
 
-                          {profile.role === "seller" && (
-                            <button
-                              type="button"
-                              className="cm-btn"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                openEditProductModal(item);
-                              }}
-                              style={{
-                                backgroundColor: "#0f5278",
-                                color: "#ffffff",
-                                border: "none",
-                                borderRadius: "8px",
-                                padding: "7px 12px",
-                                fontWeight: "bold",
-                                fontSize: "12px",
-                                cursor: "pointer",
-                              }}
-                            >
-                              Edit Listing
-                            </button>
-                          )}
+                            {profile.role === "seller" && (
+                              <button
+                                type="button"
+                                onClick={() => openEditProductModal(item)}
+                                style={{
+                                  backgroundColor: "#e0f2fe",
+                                  color: "#0f5278",
+                                  border: "1px solid #7dd3fc",
+                                  borderRadius: "7px",
+                                  padding: "6px 10px",
+                                  fontSize: "12px",
+                                  fontWeight: "bold",
+                                  cursor: "pointer",
+                                }}
+                              >
+                                Edit
+                              </button>
+                            )}
 
-                          {profile.role === "admin" && (
-                            <button
-                              type="button"
-                              className="cm-btn"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                void toggleVerify(item);
-                              }}
-                              style={{
-                                backgroundColor: item.is_verified
-                                  ? "#f59e0b"
-                                  : "#16a34a",
-                                color: "#ffffff",
-                                border: "none",
-                                borderRadius: "8px",
-                                padding: "7px 12px",
-                                fontWeight: "bold",
-                                fontSize: "12px",
-                                cursor: "pointer",
-                              }}
-                            >
-                              {item.is_verified ? "Unverify" : "Approve & Verify"}
-                            </button>
-                          )}
+                            {profile.role === "admin" && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => openEditProductModal(item)}
+                                  style={{
+                                    backgroundColor: "#e0f2fe",
+                                    color: "#0f5278",
+                                    border: "1px solid #7dd3fc",
+                                    borderRadius: "7px",
+                                    padding: "6px 10px",
+                                    fontSize: "12px",
+                                    fontWeight: "bold",
+                                    cursor: "pointer",
+                                  }}
+                                >
+                                  Edit
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => toggleVerify(item)}
+                                  style={{
+                                    backgroundColor: item.is_verified
+                                      ? "#fef08a"
+                                      : "#16a34a",
+                                    color: item.is_verified
+                                      ? "#713f12"
+                                      : "#ffffff",
+                                    border: "none",
+                                    borderRadius: "7px",
+                                    padding: "6px 10px",
+                                    fontSize: "12px",
+                                    fontWeight: "bold",
+                                    cursor: "pointer",
+                                  }}
+                                >
+                                  {item.is_verified ? "Unverify" : "Verify"}
+                                </button>
+                              </>
+                            )}
+                          </div>
                         </div>
                       </div>
                     );
@@ -3826,7 +4037,7 @@ export default function App() {
               )}
             </section>
 
-            <section>
+            <section style={{ marginTop: "28px" }}>
               <h2
                 style={{
                   margin: "0 0 12px",
@@ -3837,7 +4048,7 @@ export default function App() {
                 {profile.role === "buyer"
                   ? "My Hotel Delivery Orders"
                   : profile.role === "seller"
-                  ? "Incoming Hotel Delivery Orders"
+                  ? "Incoming Orders for My Shop"
                   : "All Marketplace Orders"}
               </h2>
 
@@ -3848,8 +4059,9 @@ export default function App() {
                     border: "1px dashed #cbd5e1",
                     borderRadius: "12px",
                     padding: "20px",
+                    textAlign: "center",
                     fontSize: "13px",
-                    color: "#64748b",
+                    color: "#475569",
                   }}
                 >
                   No orders yet.
@@ -3859,20 +4071,23 @@ export default function App() {
                   style={{
                     display: "flex",
                     flexDirection: "column",
-                    gap: "10px",
+                    gap: "12px",
                   }}
                 >
                   {visibleOrders.map((ord) => {
-                    const existingReview = reviews.find(
+                    const orderReviews = reviews.filter(
                       (r) =>
-                        r.order_id === ord.id && r.buyer_id === session.user.id
+                        r.order_id === ord.id &&
+                        (!session.user?.id || r.buyer_id === session.user.id)
                     );
+                    const hasReview = orderReviews.length > 0;
+
                     return (
                       <div
                         key={ord.id}
                         style={{
                           backgroundColor: "#ffffff",
-                          border: `1px solid ${activeTheme.border}`,
+                          border: `1.5px solid ${activeTheme.border}`,
                           borderRadius: "12px",
                           padding: "14px 16px",
                           display: "flex",
@@ -3882,28 +4097,42 @@ export default function App() {
                           gap: "12px",
                         }}
                       >
-                        <div style={{ fontSize: "13px", lineHeight: "1.5" }}>
+                        <div style={{ fontSize: "13px", lineHeight: "1.55" }}>
                           <strong
                             style={{
-                              fontSize: "14.5px",
+                              fontSize: "15px",
                               color: activeTheme.primaryDark,
                             }}
                           >
                             {ord.item_title}
                           </strong>{" "}
-                          × {ord.quantity} •{" "}
+                          × {ord.quantity || 1} •{" "}
                           <strong>
                             LKR {Number(ord.total_price).toLocaleString()}
-                          </strong>
+                          </strong>{" "}
+                          • Status:{" "}
+                          <span
+                            style={{
+                              fontWeight: "bold",
+                              color:
+                                ord.status === "Delivered"
+                                  ? "#15803d"
+                                  : "#0369a1",
+                            }}
+                          >
+                            {ord.status}
+                          </span>
                           <div>
-                            Hotel: <strong>{ord.hotel_name}</strong>
-                            {ord.room_number
-                              ? ` (Room ${ord.room_number})`
-                              : ""}{" "}
-                            • Guest: {ord.tourist_name} ({ord.tourist_contact})
+                            Tourist: <strong>{ord.tourist_name}</strong> (
+                            {ord.tourist_contact}) • Hotel:{" "}
+                            <strong>{ord.hotel_name}</strong>
+                            {ord.room_number ? ` • Room ${ord.room_number}` : ""}
+                            • Seller: <strong>{ord.artisan_name}</strong>
                           </div>
                           {ord.delivery_notes && (
-                            <div style={{ fontSize: "12px", color: "#475569" }}>
+                            <div
+                              style={{ fontSize: "12px", color: "#475569" }}
+                            >
                               Notes: {ord.delivery_notes}
                             </div>
                           )}
@@ -3912,35 +4141,22 @@ export default function App() {
                         <div
                           style={{
                             display: "flex",
-                            alignItems: "center",
                             gap: "8px",
                             flexWrap: "wrap",
+                            alignItems: "center",
                           }}
                         >
-                          <span
-                            style={{
-                              backgroundColor: "#e0f2fe",
-                              color: "#0369a1",
-                              fontWeight: "bold",
-                              fontSize: "12px",
-                              padding: "5px 10px",
-                              borderRadius: "999px",
-                            }}
-                          >
-                            {ord.status}
-                          </span>
-
                           <button
                             type="button"
                             onClick={() => openOrderChat(`order_${ord.id}`)}
                             style={{
-                              backgroundColor: "#ffffff",
-                              color: activeTheme.primaryDark,
-                              border: `1px solid ${activeTheme.border}`,
-                              borderRadius: "8px",
-                              padding: "6px 10px",
-                              fontWeight: "bold",
+                              backgroundColor: "#e0f2fe",
+                              color: "#0f5278",
+                              border: "1px solid #7dd3fc",
+                              borderRadius: "7px",
+                              padding: "7px 11px",
                               fontSize: "12px",
+                              fontWeight: "bold",
                               cursor: "pointer",
                             }}
                           >
@@ -3952,19 +4168,19 @@ export default function App() {
                               type="button"
                               onClick={() => openReviewModalForOrder(ord)}
                               style={{
-                                backgroundColor: "#eab308",
-                                color: "#1e293b",
+                                backgroundColor: hasReview
+                                  ? "#fef08a"
+                                  : "#16a34a",
+                                color: hasReview ? "#713f12" : "#ffffff",
                                 border: "none",
-                                borderRadius: "8px",
-                                padding: "6px 11px",
-                                fontWeight: "bold",
+                                borderRadius: "7px",
+                                padding: "7px 12px",
                                 fontSize: "12px",
+                                fontWeight: "bold",
                                 cursor: "pointer",
                               }}
                             >
-                              {existingReview
-                                ? "★ Edit Review"
-                                : "★ Rate & Review"}
+                              {hasReview ? "★ Edit Review" : "★ Rate & Review"}
                             </button>
                           )}
 
@@ -3973,26 +4189,23 @@ export default function App() {
                             <select
                               value={ord.status}
                               onChange={(e) =>
-                                void updateOrderStatus(ord.id, e.target.value)
+                                updateOrderStatus(ord.id, e.target.value)
                               }
                               style={{
-                                padding: "6px 9px",
-                                borderRadius: "8px",
+                                padding: "7px 10px",
+                                borderRadius: "7px",
                                 border: "1px solid #cbd5e1",
                                 fontSize: "12px",
                                 fontWeight: "bold",
+                                cursor: "pointer",
                               }}
                             >
                               <option value="Pending">Pending</option>
-                              <option value="Paid & Confirmed">
-                                Paid &amp; Confirmed
+                              <option value="Confirmed">Confirmed</option>
+                              <option value="Out for Hotel Delivery">
+                                Out for Hotel Delivery
                               </option>
-                              <option value="Packed for Hotel">
-                                Packed for Hotel
-                              </option>
-                              <option value="Delivered to Hotel">
-                                Delivered to Hotel
-                              </option>
+                              <option value="Delivered">Delivered</option>
                             </select>
                           )}
                         </div>
@@ -4006,13 +4219,16 @@ export default function App() {
         )}
       </main>
 
-      {showAuthModal && !session && (
+      {showAuthModal && (
         <div
-          onClick={() => setShowAuthModal(false)}
+          onClick={() => {
+            setShowAuthModal(false);
+            setIsAdminLogin(false);
+          }}
           style={{
             position: "fixed",
             inset: 0,
-            backgroundColor: "rgba(15, 23, 42, 0.7)",
+            backgroundColor: "rgba(15, 23, 42, 0.68)",
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
@@ -4026,48 +4242,42 @@ export default function App() {
             onClick={(e) => e.stopPropagation()}
             style={{
               width: "100%",
-              maxWidth: "440px",
+              maxWidth: "460px",
               backgroundColor: "#ffffff",
               borderRadius: "16px",
               border: "2px solid #0284c7",
-              overflow: "hidden",
-              boxShadow: "0 22px 50px rgba(0,0,0,0.35)",
+              padding: "22px",
+              boxShadow: "0 24px 54px rgba(0, 0, 0, 0.35)",
               margin: "auto",
             }}
           >
             <div
               style={{
-                background: "linear-gradient(135deg, #0f5278 0%, #0284c7 100%)",
-                color: "#ffffff",
-                padding: "14px 18px",
                 display: "flex",
                 justifyContent: "space-between",
                 alignItems: "center",
+                marginBottom: "14px",
               }}
             >
-              <div>
-                <div style={{ fontWeight: "bold", fontSize: "16px" }}>
-                  {isAdminLogin
-                    ? "Admin Portal Sign In"
-                    : authTab === "login"
-                    ? "Sign In to CeylonMemo"
-                    : "Create Your CeylonMemo Account"}
-                </div>
-                <div style={{ fontSize: "11.5px", color: "#bae6fd" }}>
-                  {isAdminLogin
-                    ? "Authorized platform moderators only"
-                    : "Tourists, buyers, and Sri Lankan sellers"}
-                </div>
-              </div>
+              <h3 style={{ margin: 0, fontSize: "19px", color: "#0f5278" }}>
+                {isAdminLogin
+                  ? "Admin Portal Sign In"
+                  : authTab === "login"
+                  ? "Sign In to CeylonMemo"
+                  : "Create CeylonMemo Account"}
+              </h3>
               <button
                 type="button"
-                onClick={() => setShowAuthModal(false)}
+                onClick={() => {
+                  setShowAuthModal(false);
+                  setIsAdminLogin(false);
+                }}
                 style={{
                   border: "none",
-                  backgroundColor: "#ffffff",
-                  color: "#0f5278",
+                  backgroundColor: "#f1f5f9",
+                  color: "#334155",
                   borderRadius: "7px",
-                  padding: "4px 9px",
+                  padding: "5px 10px",
                   fontWeight: "bold",
                   cursor: "pointer",
                 }}
@@ -4076,231 +4286,218 @@ export default function App() {
               </button>
             </div>
 
-            <div style={{ padding: "16px 18px" }}>
-              {!isAdminLogin && (
-                <div
+            {!isAdminLogin && (
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "1fr 1fr",
+                  gap: "8px",
+                  marginBottom: "12px",
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthTab("login");
+                    setAuthError("");
+                    setAuthSuccess("");
+                  }}
                   style={{
-                    display: "grid",
-                    gridTemplateColumns: "1fr 1fr",
-                    gap: "8px",
-                    marginBottom: "12px",
+                    padding: "8px",
+                    borderRadius: "8px",
+                    border: "1px solid #0284c7",
+                    backgroundColor:
+                      authTab === "login" ? "#0284c7" : "#ffffff",
+                    color: authTab === "login" ? "#ffffff" : "#0f5278",
+                    fontWeight: "bold",
+                    fontSize: "13px",
+                    cursor: "pointer",
                   }}
                 >
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAuthTab("login");
-                      setAuthError("");
-                    }}
+                  Sign In
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthTab("register");
+                    setAuthError("");
+                    setAuthSuccess("");
+                  }}
+                  style={{
+                    padding: "8px",
+                    borderRadius: "8px",
+                    border: "1px solid #0284c7",
+                    backgroundColor:
+                      authTab === "register" ? "#0284c7" : "#ffffff",
+                    color: authTab === "register" ? "#ffffff" : "#0f5278",
+                    fontWeight: "bold",
+                    fontSize: "13px",
+                    cursor: "pointer",
+                  }}
+                >
+                  Register
+                </button>
+              </div>
+            )}
+
+            {authTab === "register" && !isAdminLogin && (
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "1fr 1fr",
+                  gap: "8px",
+                  marginBottom: "12px",
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => setSelectedRole("buyer")}
+                  style={{
+                    padding: "8px",
+                    borderRadius: "8px",
+                    border:
+                      selectedRole === "buyer"
+                        ? "2px solid #15803d"
+                        : "1px solid #cbd5e1",
+                    backgroundColor:
+                      selectedRole === "buyer" ? "#f0fdf4" : "#ffffff",
+                    color: "#14532d",
+                    fontWeight: "bold",
+                    fontSize: "12.5px",
+                    cursor: "pointer",
+                  }}
+                >
+                  🧳 Tourist / Buyer
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedRole("seller")}
+                  style={{
+                    padding: "8px",
+                    borderRadius: "8px",
+                    border:
+                      selectedRole === "seller"
+                        ? "2px solid #b45309"
+                        : "1px solid #cbd5e1",
+                    backgroundColor:
+                      selectedRole === "seller" ? "#fefce8" : "#ffffff",
+                    color: "#713f12",
+                    fontWeight: "bold",
+                    fontSize: "12.5px",
+                    cursor: "pointer",
+                  }}
+                >
+                  🏺 Seller / Artisan
+                </button>
+              </div>
+            )}
+
+            <form
+              onSubmit={handleAuthSubmit}
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                gap: "10px",
+              }}
+            >
+              {authTab === "register" && !isAdminLogin && (
+                <>
+                  <input
+                    type="text"
+                    placeholder="Full Name *"
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    style={inputStyle}
+                  />
+                  {selectedRole === "seller" && (
+                    <input
+                      type="text"
+                      placeholder="Artisan / Shop Name *"
+                      value={shopName}
+                      onChange={(e) => setShopName(e.target.value)}
+                      style={inputStyle}
+                    />
+                  )}
+                  <div
                     style={{
-                      padding: "8px",
-                      borderRadius: "8px",
-                      border:
-                        authTab === "login"
-                          ? "2px solid #0284c7"
-                          : "1px solid #cbd5e1",
-                      backgroundColor:
-                        authTab === "login" ? "#e0f2fe" : "#f8fafc",
-                      color: "#0f5278",
-                      fontWeight: "bold",
-                      fontSize: "12.5px",
-                      cursor: "pointer",
+                      display: "grid",
+                      gridTemplateColumns: "1fr 1fr",
+                      gap: "8px",
                     }}
                   >
-                    Sign In
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAuthTab("register");
-                      setAuthError("");
-                    }}
-                    style={{
-                      padding: "8px",
-                      borderRadius: "8px",
-                      border:
-                        authTab === "register"
-                          ? "2px solid #0284c7"
-                          : "1px solid #cbd5e1",
-                      backgroundColor:
-                        authTab === "register" ? "#e0f2fe" : "#f8fafc",
-                      color: "#0f5278",
-                      fontWeight: "bold",
-                      fontSize: "12.5px",
-                      cursor: "pointer",
-                    }}
-                  >
-                    Register
-                  </button>
-                </div>
+                    <input
+                      type="text"
+                      placeholder="Phone / WhatsApp"
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value)}
+                      style={inputStyle}
+                    />
+                    <input
+                      type="text"
+                      placeholder="City / Hotel Area"
+                      value={city}
+                      onChange={(e) => setCity(e.target.value)}
+                      style={inputStyle}
+                    />
+                  </div>
+                </>
               )}
+
+              <input
+                type="email"
+                placeholder="Email Address *"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                style={inputStyle}
+              />
+              <input
+                type="password"
+                placeholder="Password *"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                style={inputStyle}
+              />
 
               {authTab === "register" && !isAdminLogin && (
                 <div
                   style={{
-                    display: "grid",
-                    gridTemplateColumns: "1fr 1fr",
-                    gap: "8px",
-                    marginBottom: "12px",
+                    backgroundColor: "#fffbeb",
+                    border: "1px solid #fde047",
+                    borderRadius: "8px",
+                    padding: "9px 10px",
+                    fontSize: "11.5px",
+                    color: "#713f12",
                   }}
                 >
-                  <button
-                    type="button"
-                    onClick={() => setSelectedRole("buyer")}
-                    style={{
-                      padding: "8px",
-                      borderRadius: "8px",
-                      border:
-                        selectedRole === "buyer"
-                          ? "2px solid #15803d"
-                          : "1px solid #cbd5e1",
-                      backgroundColor:
-                        selectedRole === "buyer" ? "#dcfce7" : "#ffffff",
-                      color: "#14532d",
-                      fontWeight: "bold",
-                      fontSize: "12px",
-                      cursor: "pointer",
-                    }}
-                  >
-                    🧳 Tourist / Buyer
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedRole("seller")}
-                    style={{
-                      padding: "8px",
-                      borderRadius: "8px",
-                      border:
-                        selectedRole === "seller"
-                          ? "2px solid #0f5278"
-                          : "1px solid #cbd5e1",
-                      backgroundColor:
-                        selectedRole === "seller" ? "#e0f2fe" : "#ffffff",
-                      color: "#0f5278",
-                      fontWeight: "bold",
-                      fontSize: "12px",
-                      cursor: "pointer",
-                    }}
-                  >
-                    🏺 Seller / Artisan
-                  </button>
-                </div>
-              )}
-
-              <form
-                onSubmit={handleAuthSubmit}
-                style={{
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: "10px",
-                }}
-              >
-                {authTab === "register" && !isAdminLogin && (
-                  <>
-                    <input
-                      type="text"
-                      placeholder="Full Name *"
-                      value={fullName}
-                      onChange={(e) => setFullName(e.target.value)}
-                      style={inputStyle}
-                    />
-                    {selectedRole === "seller" && (
-                      <input
-                        type="text"
-                        placeholder="Shop / Artisan Brand Name *"
-                        value={shopName}
-                        onChange={(e) => setShopName(e.target.value)}
-                        style={inputStyle}
-                      />
-                    )}
-                    <div
-                      style={{
-                        display: "grid",
-                        gridTemplateColumns: "1fr 1fr",
-                        gap: "8px",
-                      }}
-                    >
-                      <input
-                        type="text"
-                        placeholder="Phone / WhatsApp"
-                        value={phone}
-                        onChange={(e) => setPhone(e.target.value)}
-                        style={inputStyle}
-                      />
-                      <input
-                        type="text"
-                        placeholder="City / Hotel Area"
-                        value={city}
-                        onChange={(e) => setCity(e.target.value)}
-                        style={inputStyle}
-                      />
-                    </div>
-                  </>
-                )}
-
-                <input
-                  type="email"
-                  placeholder="Email Address *"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  style={inputStyle}
-                />
-                <input
-                  type="password"
-                  placeholder="Password *"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  style={inputStyle}
-                />
-
-                {authTab === "register" && !isAdminLogin && (
+                  <div style={{ fontWeight: "bold", marginBottom: "4px" }}>
+                    {OFF_PLATFORM_NOTICE.title}
+                  </div>
+                  <div style={{ marginBottom: "6px" }}>
+                    {OFF_PLATFORM_NOTICE.body}
+                  </div>
                   <label
                     style={{
                       display: "flex",
-                      alignItems: "flex-start",
-                      gap: "8px",
-                      fontSize: "11.5px",
-                      color: "#334155",
-                      lineHeight: "1.45",
+                      alignItems: "center",
+                      gap: "6px",
+                      fontWeight: "bold",
+                      cursor: "pointer",
                     }}
                   >
                     <input
                       type="checkbox"
                       checked={agreedOffPlatform}
                       onChange={(e) => setAgreedOffPlatform(e.target.checked)}
-                      style={{ marginTop: "2px" }}
                     />
-                    <span>{OFF_PLATFORM_NOTICE}</span>
+                    I agree to keep all orders and messages on CeylonMemo
                   </label>
-                )}
-
-                <button
-                  type="submit"
-                  className="cm-btn"
-                  disabled={authBusy}
-                  style={{
-                    padding: "11px",
-                    borderRadius: "9px",
-                    border: "none",
-                    backgroundColor: "#0284c7",
-                    color: "#ffffff",
-                    fontWeight: "bold",
-                    fontSize: "13.5px",
-                    cursor: "pointer",
-                  }}
-                >
-                  {authBusy
-                    ? "Please wait..."
-                    : authTab === "login" || isAdminLogin
-                    ? "Sign In"
-                    : "Create Account"}
-                </button>
-              </form>
+                </div>
+              )}
 
               {authError && (
                 <p
                   style={{
-                    margin: "10px 0 0",
+                    margin: 0,
                     fontSize: "12px",
                     fontWeight: "bold",
                     color: "#dc2626",
@@ -4312,7 +4509,7 @@ export default function App() {
               {authSuccess && (
                 <p
                   style={{
-                    margin: "10px 0 0",
+                    margin: 0,
                     fontSize: "12px",
                     fontWeight: "bold",
                     color: "#15803d",
@@ -4322,40 +4519,33 @@ export default function App() {
                 </p>
               )}
 
-              <div
+              <button
+                type="submit"
+                className="cm-btn"
+                disabled={authBusy}
                 style={{
-                  marginTop: "12px",
-                  paddingTop: "10px",
-                  borderTop: "1px solid #e2e8f0",
-                  textAlign: "center",
+                  backgroundColor: "#0284c7",
+                  color: "#ffffff",
+                  border: "none",
+                  borderRadius: "9px",
+                  padding: "11px",
+                  fontWeight: "bold",
+                  fontSize: "14px",
+                  cursor: "pointer",
                 }}
               >
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsAdminLogin((prev) => !prev);
-                    setAuthError("");
-                  }}
-                  style={{
-                    background: "none",
-                    border: "none",
-                    color: "#64748b",
-                    fontSize: "11.5px",
-                    textDecoration: "underline",
-                    cursor: "pointer",
-                  }}
-                >
-                  {isAdminLogin
-                    ? "← Back to Buyer / Seller Sign In"
-                    : "Admin Sign In"}
-                </button>
-              </div>
-            </div>
+                {authBusy
+                  ? "Please wait..."
+                  : isAdminLogin || authTab === "login"
+                  ? "Sign In"
+                  : "Create Account"}
+              </button>
+            </form>
           </div>
         </div>
       )}
 
-      {showProfileModal && session && profile && (
+      {showProfileModal && profile && (
         <div
           onClick={() => setShowProfileModal(false)}
           style={{
@@ -4366,7 +4556,8 @@ export default function App() {
             alignItems: "center",
             justifyContent: "center",
             padding: "16px",
-            zIndex: 80,
+            zIndex: 76,
+            overflowY: "auto",
           }}
         >
           <div
@@ -4378,29 +4569,37 @@ export default function App() {
               backgroundColor: "#ffffff",
               borderRadius: "16px",
               border: `2px solid ${activeTheme.border}`,
-              overflow: "hidden",
+              padding: "22px",
+              boxShadow: "0 24px 54px rgba(0, 0, 0, 0.35)",
+              margin: "auto",
             }}
           >
             <div
               style={{
-                backgroundColor: activeTheme.primaryDark,
-                color: "#ffffff",
-                padding: "14px 18px",
                 display: "flex",
                 justifyContent: "space-between",
                 alignItems: "center",
+                marginBottom: "14px",
               }}
             >
-              <strong>Edit Profile ({profile.role})</strong>
+              <h3
+                style={{
+                  margin: 0,
+                  fontSize: "18px",
+                  color: activeTheme.primaryDark,
+                }}
+              >
+                My Profile ({profile.role})
+              </h3>
               <button
                 type="button"
                 onClick={() => setShowProfileModal(false)}
                 style={{
                   border: "none",
-                  backgroundColor: "#ffffff",
-                  color: activeTheme.primaryDark,
+                  backgroundColor: "#f1f5f9",
+                  color: "#334155",
                   borderRadius: "7px",
-                  padding: "4px 9px",
+                  padding: "5px 10px",
                   fontWeight: "bold",
                   cursor: "pointer",
                 }}
@@ -4408,10 +4607,10 @@ export default function App() {
                 ✕
               </button>
             </div>
+
             <form
               onSubmit={handleSaveProfile}
               style={{
-                padding: "16px 18px",
                 display: "flex",
                 flexDirection: "column",
                 gap: "10px",
@@ -4442,48 +4641,62 @@ export default function App() {
               />
               <input
                 type="text"
-                placeholder="City / Area"
+                placeholder="City / Hotel Location"
                 value={editCity}
                 onChange={(e) => setEditCity(e.target.value)}
                 style={inputStyle}
               />
+              <input
+                type="text"
+                placeholder="Avatar Image URL (optional)"
+                value={editAvatarUrl}
+                onChange={(e) => setEditAvatarUrl(e.target.value)}
+                style={inputStyle}
+              />
               <label style={{ fontSize: "12.5px", fontWeight: "bold" }}>
-                Avatar Photo:
+                Or Upload Avatar Photo:
                 <input
                   type="file"
                   accept="image/*"
                   onChange={(e) => setAvatarFile(e.target.files?.[0] || null)}
-                  style={{ display: "block", marginTop: "4px", fontSize: "12px" }}
+                  style={{
+                    display: "block",
+                    marginTop: "5px",
+                    fontSize: "12px",
+                  }}
                 />
               </label>
-              <button
-                type="submit"
-                className="cm-btn"
-                disabled={savingProfile}
-                style={{
-                  padding: "10px",
-                  borderRadius: "9px",
-                  border: "none",
-                  backgroundColor: activeTheme.primaryDark,
-                  color: "#ffffff",
-                  fontWeight: "bold",
-                  cursor: "pointer",
-                }}
-              >
-                {savingProfile ? "Saving..." : "Save Profile"}
-              </button>
+
               {profileStatusMsg && (
                 <p
                   style={{
                     margin: 0,
                     fontSize: "12px",
                     fontWeight: "bold",
-                    color: "#0f5278",
+                    color: "#0369a1",
                   }}
                 >
                   {profileStatusMsg}
                 </p>
               )}
+
+              <button
+                type="submit"
+                className="cm-btn"
+                disabled={savingProfile}
+                style={{
+                  backgroundColor: activeTheme.primaryDark,
+                  color: "#ffffff",
+                  border: "none",
+                  borderRadius: "9px",
+                  padding: "10px",
+                  fontWeight: "bold",
+                  fontSize: "13.5px",
+                  cursor: "pointer",
+                }}
+              >
+                {savingProfile ? "Saving..." : "Save Profile Changes"}
+              </button>
             </form>
           </div>
         </div>
@@ -4495,12 +4708,10 @@ export default function App() {
           style={{
             position: "fixed",
             inset: 0,
-            backgroundColor: "rgba(15, 23, 42, 0.65)",
+            backgroundColor: "rgba(15, 23, 42, 0.55)",
             display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            padding: "16px",
-            zIndex: 82,
+            justifyContent: "flex-end",
+            zIndex: 78,
           }}
         >
           <div
@@ -4508,24 +4719,32 @@ export default function App() {
             onClick={(e) => e.stopPropagation()}
             style={{
               width: "100%",
-              maxWidth: "560px",
+              maxWidth: "430px",
+              height: "100%",
               backgroundColor: "#ffffff",
-              borderRadius: "16px",
-              border: `2px solid ${activeTheme.border}`,
-              overflow: "hidden",
+              borderLeft: `2px solid ${activeTheme.border}`,
+              display: "flex",
+              flexDirection: "column",
             }}
           >
             <div
               style={{
                 backgroundColor: activeTheme.primaryDark,
                 color: "#ffffff",
-                padding: "14px 18px",
+                padding: "14px 16px",
                 display: "flex",
                 justifyContent: "space-between",
                 alignItems: "center",
               }}
             >
-              <strong>💬 Order-Linked Messages</strong>
+              <div>
+                <div style={{ fontWeight: "bold", fontSize: "15px" }}>
+                  💬 Order &amp; Hotel Delivery Chat
+                </div>
+                <div style={{ fontSize: "11px", opacity: 0.9 }}>
+                  Keep all coordination safely inside CeylonMemo
+                </div>
+              </div>
               <button
                 type="button"
                 onClick={() => setShowChatDrawer(false)}
@@ -4533,7 +4752,7 @@ export default function App() {
                   border: "none",
                   backgroundColor: "#ffffff",
                   color: activeTheme.primaryDark,
-                  borderRadius: "7px",
+                  borderRadius: "6px",
                   padding: "4px 9px",
                   fontWeight: "bold",
                   cursor: "pointer",
@@ -4542,31 +4761,32 @@ export default function App() {
                 ✕
               </button>
             </div>
-            <div style={{ padding: "16px 18px" }}>
+
+            {chatThreads.length === 0 ? (
               <div
                 style={{
-                  backgroundColor: "#fef9c3",
-                  border: "1px solid #facc15",
-                  borderRadius: "8px",
-                  padding: "8px 12px",
-                  fontSize: "11.5px",
-                  color: "#713f12",
-                  marginBottom: "12px",
+                  padding: "24px",
+                  fontSize: "13px",
+                  color: "#475569",
+                  textAlign: "center",
                 }}
               >
-                {OFF_PLATFORM_NOTICE}
+                No order threads available yet. Place an order to start chatting
+                with the seller.
               </div>
-
-              {chatThreads.length === 0 ? (
-                <p style={{ fontSize: "13px", color: "#64748b" }}>
-                  No active orders available for order chat yet.
-                </p>
-              ) : (
-                <>
+            ) : (
+              <>
+                <div
+                  style={{
+                    padding: "10px 14px",
+                    borderBottom: "1px solid #e2e8f0",
+                    backgroundColor: "#f8fafc",
+                  }}
+                >
                   <select
                     value={selectedThreadKey}
                     onChange={(e) => setSelectedThreadKey(e.target.value)}
-                    style={{ ...inputStyle, marginBottom: "10px" }}
+                    style={{ ...inputStyle, fontSize: "12.5px" }}
                   >
                     {chatThreads.map((t) => (
                       <option key={t.threadKey} value={t.threadKey}>
@@ -4574,81 +4794,176 @@ export default function App() {
                       </option>
                     ))}
                   </select>
+                </div>
 
-                  <div
-                    style={{
-                      backgroundColor: "#f8fafc",
-                      border: "1px solid #cbd5e1",
-                      borderRadius: "10px",
-                      padding: "10px",
-                      maxHeight: "220px",
-                      overflowY: "auto",
-                      display: "flex",
-                      flexDirection: "column",
-                      gap: "8px",
-                      marginBottom: "10px",
-                    }}
-                  >
-                    {activeThreadMessages.length === 0 ? (
-                      <div style={{ fontSize: "12px", color: "#64748b" }}>
-                        No messages yet in this order thread. Start the
-                        conversation below.
-                      </div>
-                    ) : (
-                      activeThreadMessages.map((m) => (
-                        <div
-                          key={m.id}
-                          style={{
-                            backgroundColor: "#ffffff",
-                            border: "1px solid #e2e8f0",
-                            borderRadius: "8px",
-                            padding: "8px 10px",
-                            fontSize: "12.5px",
-                          }}
-                        >
-                          <strong>{m.sender_name}</strong> ({m.sender_role}):{" "}
-                          <span>{m.text}</span>
-                        </div>
-                      ))
-                    )}
-                  </div>
-
-                  <form
-                    onSubmit={handleSendOrderChat}
-                    style={{ display: "flex", gap: "8px" }}
-                  >
-                    <input
-                      type="text"
-                      placeholder="Write a message about hotel delivery..."
-                      value={chatDraft}
-                      onChange={(e) => setChatDraft(e.target.value)}
-                      style={inputStyle}
-                    />
-                    <button
-                      type="submit"
+                <div
+                  style={{
+                    flex: 1,
+                    overflowY: "auto",
+                    padding: "14px",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "10px",
+                  }}
+                >
+                  {activeThreadMessages.length === 0 ? (
+                    <div
                       style={{
-                        backgroundColor: activeTheme.primaryDark,
-                        color: "#ffffff",
-                        border: "none",
-                        borderRadius: "8px",
-                        padding: "0 16px",
-                        fontWeight: "bold",
-                        cursor: "pointer",
+                        fontSize: "12.5px",
+                        color: "#64748b",
+                        textAlign: "center",
+                        marginTop: "20px",
                       }}
                     >
-                      Send
-                    </button>
-                  </form>
-                </>
-              )}
-            </div>
+                      No messages in this order thread yet. Say hello and
+                      confirm hotel reception details!
+                    </div>
+                  ) : (
+                    activeThreadMessages.map((m) => (
+                      <div
+                        key={m.id}
+                        style={{
+                          backgroundColor: "#f1f5f9",
+                          borderRadius: "10px",
+                          padding: "9px 12px",
+                          fontSize: "12.5px",
+                        }}
+                      >
+                        <div
+                          style={{
+                            display: "flex",
+                            justifyContent: "space-between",
+                            fontSize: "11px",
+                            color: "#475569",
+                            marginBottom: "3px",
+                          }}
+                        >
+                          <strong>{m.sender_name}</strong>
+                          <span>
+                            {new Date(m.time).toLocaleTimeString([], {
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })}
+                          </span>
+                        </div>
+                        <div style={{ color: "#0f172a" }}>{m.text}</div>
+                      </div>
+                    ))
+                  )}
+                </div>
+
+                <form
+                  onSubmit={handleSendOrderChat}
+                  style={{
+                    padding: "12px 14px",
+                    borderTop: "1px solid #e2e8f0",
+                    display: "flex",
+                    gap: "8px",
+                  }}
+                >
+                  <input
+                    type="text"
+                    placeholder="Type a message..."
+                    value={chatDraft}
+                    onChange={(e) => setChatDraft(e.target.value)}
+                    style={{ ...inputStyle, flex: 1 }}
+                  />
+                  <button
+                    type="submit"
+                    style={{
+                      backgroundColor: activeTheme.primaryDark,
+                      color: "#ffffff",
+                      border: "none",
+                      borderRadius: "8px",
+                      padding: "0 14px",
+                      fontWeight: "bold",
+                      fontSize: "12.5px",
+                      cursor: "pointer",
+                    }}
+                  >
+                    Send
+                  </button>
+                </form>
+              </>
+            )}
           </div>
         </div>
       )}
 
+      <CartPopUpModal
+        show={showCartModal && Boolean(session && profile?.role === "buyer")}
+        cartItems={cartItems}
+        cartSubtotalLkr={cartSubtotalLkr}
+        touristName={cartTouristName}
+        touristContact={cartTouristContact}
+        hotelName={cartHotelName}
+        roomNumber={cartRoomNumber}
+        deliveryNotes={cartDeliveryNotes}
+        paymentMethod={cartPaymentMethod}
+        cardNumber={cartCardNumber}
+        cardExpiry={cartCardExpiry}
+        cardCvv={cartCardCvv}
+        placingOrders={placingCartOrders}
+        checkoutMsg={cartCheckoutMsg}
+        onClose={() => setShowCartModal(false)}
+        onUpdateQty={updateCartQuantity}
+        onRemoveItem={removeCartItem}
+        onChangeTouristName={setCartTouristName}
+        onChangeTouristContact={setCartTouristContact}
+        onChangeHotelName={setCartHotelName}
+        onChangeRoomNumber={setCartRoomNumber}
+        onChangeDeliveryNotes={setCartDeliveryNotes}
+        onChangePaymentMethod={setCartPaymentMethod}
+        onChangeCardNumber={setCartCardNumber}
+        onChangeCardExpiry={setCartCardExpiry}
+        onChangeCardCvv={setCartCardCvv}
+        onSubmitCheckout={handleCartCheckoutSubmit}
+      />
+
+      <ProductDetailModal
+        item={detailModalItem}
+        slideIndex={slideIndex}
+        ratingStat={
+          detailModalItem ? ratingStatsMap[detailModalItem.id] : undefined
+        }
+        sellerPlan={
+          detailModalItem ? getSellerPlanForItem(detailModalItem) : null
+        }
+        sellerTierBadge={
+          detailModalItem
+            ? renderSellerTierBadge(getSellerPlanForItem(detailModalItem))
+            : null
+        }
+        onClose={() => setDetailModalItem(null)}
+        onChangeSlide={setSlideIndex}
+        onAddToCart={(it) => {
+          if (!session) {
+            setDetailModalItem(null);
+            openAuth("login", "buyer");
+          } else {
+            addItemToCart(it, 1);
+            setDetailModalItem(null);
+            openCartPopUpModal();
+          }
+        }}
+      />
+
+      <WriteReviewModal
+        order={reviewingOrder}
+        rating={reviewRating}
+        comment={reviewComment}
+        submitting={submittingReview}
+        statusMsg={reviewStatusMsg}
+        onClose={() => setReviewingOrder(null)}
+        onChangeRating={setReviewRating}
+        onChangeComment={setReviewComment}
+        onChangeImageFiles={setReviewImageFiles}
+        onChangeVideoFile={setReviewVideoFile}
+        onSubmit={handleSubmitProductReview}
+      />
+
       <PlanPaymentModal
-        checkoutPlan={checkoutPlan}
-        profile={profile}
+        plan={checkoutPlan}
         billingCycle={billingCycle}
         paymentMethod={paymentMethod}
         paymentRefNo={paymentRefNo}
@@ -4660,109 +4975,45 @@ export default function App() {
         cardOtpInput={cardOtpInput}
         submittingPayment={submittingPayment}
         paymentMsg={paymentMsg}
-        onClose={() => {
-          setCheckoutPlan(null);
+        onClose={() => setCheckoutPlan(null)}
+        onChangePaymentMethod={(m) => {
+          setPaymentMethod(m);
+          setCardStep("details");
           setPaymentMsg("");
         }}
-        onChangePaymentMethod={setPaymentMethod}
         onChangePaymentRefNo={setPaymentRefNo}
         onChangeCardHolderName={setCardHolderName}
         onChangeCardNumber={setCardNumber}
         onChangeCardExpiry={setCardExpiry}
         onChangeCardCvv={setCardCvv}
         onChangeCardOtpInput={setCardOtpInput}
-        onResetCardStep={() => setCardStep("details")}
+        onResetCardStep={() => {
+          setCardStep("details");
+          setPaymentMsg("");
+        }}
         onSubmit={handleSubmitSubscriptionPayment}
       />
 
       <AdminSlipViewerModal
-        viewingSlipReq={viewingSlipReq}
+        req={viewingSlipReq}
         onClose={() => setViewingSlipReq(null)}
       />
 
-      <CartPopUpModal
-        show={showCartModal}
-        session={session}
-        cartItems={cartItems}
-        totalCartUnits={totalCartUnits}
-        cartSubtotalLkr={cartSubtotalLkr}
-        cartTouristName={cartTouristName}
-        cartTouristContact={cartTouristContact}
-        cartHotelName={cartHotelName}
-        cartRoomNumber={cartRoomNumber}
-        cartDeliveryNotes={cartDeliveryNotes}
-        cartPaymentMethod={cartPaymentMethod}
-        cartCardNumber={cartCardNumber}
-        cartCardExpiry={cartCardExpiry}
-        cartCardCvv={cartCardCvv}
-        cartCheckoutMsg={cartCheckoutMsg}
-        placingCartOrders={placingCartOrders}
-        onClose={() => setShowCartModal(false)}
-        onUpdateQuantity={updateCartQuantity}
-        onRemoveItem={removeCartItem}
-        onChangeTouristName={setCartTouristName}
-        onChangeTouristContact={setCartTouristContact}
-        onChangeHotelName={setCartHotelName}
-        onChangeRoomNumber={setCartRoomNumber}
-        onChangeDeliveryNotes={setCartDeliveryNotes}
-        onChangePaymentMethod={setCartPaymentMethod}
-        onChangeCardNumber={setCartCardNumber}
-        onChangeCardExpiry={setCartCardExpiry}
-        onChangeCardCvv={setCartCardCvv}
-        onSubmit={handleCartCheckoutSubmit}
-      />
-
-      <AnalyticsModal
-        show={showAnalyticsModal}
-        profile={profile}
-        analyticsData={analyticsData}
-        analyticsCadence={analyticsCadence}
-        analyticsChartType={analyticsChartType}
-        analyticsMetric={analyticsMetric}
-        analyticsStartDate={analyticsStartDate}
-        analyticsEndDate={analyticsEndDate}
-        onClose={() => setShowAnalyticsModal(false)}
-        onChangeCadence={setAnalyticsCadence}
-        onChangeChartType={setAnalyticsChartType}
-        onChangeMetric={setAnalyticsMetric}
-        onChangeStartDate={setAnalyticsStartDate}
-        onChangeEndDate={setAnalyticsEndDate}
-      />
-
-      <ProductDetailModal
-        item={detailModalItem}
-        slideIndex={slideIndex}
-        session={session}
-        profile={profile}
-        stat={detailModalItem ? ratingStatsMap[detailModalItem.id] : undefined}
-        sellerTierPlan={
-          detailModalItem ? getSellerPlanForItem(detailModalItem) : null
-        }
-        onClose={() => setDetailModalItem(null)}
-        onChangeSlideIndex={setSlideIndex}
-        onAddToCartAndCheckout={(prod) => {
-          addItemToCart(prod, 1);
-          setDetailModalItem(null);
-          openCartPopUpModal();
-        }}
-        onPromptLogin={() => {
-          setDetailModalItem(null);
-          openAuth("login", "buyer");
-        }}
-      />
-
       <SellerEditProductModal
-        editingProduct={editingProduct}
-        editProdTitle={editProdTitle}
-        editProdCategory={editProdCategory}
-        editProdPrice={editProdPrice}
-        editProdDiscount={editProdDiscount}
-        editProdOffer={editProdOffer}
-        editProdStock={editProdStock}
-        editProdCity={editProdCity}
-        editProdDesc={editProdDesc}
-        savingEditProduct={savingEditProduct}
-        editProdMsg={editProdMsg}
+        product={editingProduct}
+        title={editProdTitle}
+        category={editProdCategory}
+        price={editProdPrice}
+        discountPercent={editProdDiscount}
+        offerLabel={editProdOffer}
+        stockQty={editProdStock}
+        originCity={editProdCity}
+        description={editProdDesc}
+        existingImages={editExistingImages}
+        coverIdx={editCoverIdx}
+        hotelDelivery={editHotelDelivery}
+        saving={savingEditProduct}
+        statusMsg={editProdMsg}
         onClose={() => setEditingProduct(null)}
         onChangeTitle={setEditProdTitle}
         onChangeCategory={setEditProdCategory}
@@ -4772,84 +5023,185 @@ export default function App() {
         onChangeStock={setEditProdStock}
         onChangeCity={setEditProdCity}
         onChangeDesc={setEditProdDesc}
+        onRemoveExistingImage={(idx) => {
+          setEditExistingImages((prev) => prev.filter((_, i) => i !== idx));
+          setEditCoverIdx(0);
+        }}
+        onSelectCoverIdx={setEditCoverIdx}
         onChangeNewImageFiles={setEditNewImageFiles}
         onChangeNewVideoFile={setEditNewVideoFile}
+        onChangeHotelDelivery={setEditHotelDelivery}
         onSubmit={handleSaveEditedProduct}
       />
 
-      <WriteReviewModal
-        reviewingOrder={reviewingOrder}
-        reviewRating={reviewRating}
-        reviewComment={reviewComment}
-        submittingReview={submittingReview}
-        reviewStatusMsg={reviewStatusMsg}
-        onClose={() => setReviewingOrder(null)}
-        onChangeRating={setReviewRating}
-        onChangeComment={setReviewComment}
-        onChangeImageFiles={setReviewImageFiles}
-        onChangeVideoFile={setReviewVideoFile}
-        onSubmit={handleSubmitProductReview}
+      <AnalyticsModal
+        show={
+          showAnalyticsModal &&
+          Boolean(profile && (profile.role === "seller" || profile.role === "admin"))
+        }
+        roleLabel={profile?.role === "seller" ? "Seller" : "Admin"}
+        cadence={analyticsCadence}
+        chartType={analyticsChartType}
+        metric={analyticsMetric}
+        startDate={analyticsStartDate}
+        endDate={analyticsEndDate}
+        minDate={analyticsData.minAllowedIso}
+        maxDate={analyticsData.maxAllowedIso}
+        series={analyticsData.series}
+        totals={analyticsData.totals}
+        categoryBreakdown={analyticsData.categoryBreakdown}
+        orderCount={analyticsData.orderCount}
+        onClose={() => setShowAnalyticsModal(false)}
+        onChangeCadence={setAnalyticsCadence}
+        onChangeChartType={setAnalyticsChartType}
+        onChangeMetric={setAnalyticsMetric}
+        onChangeStartDate={setAnalyticsStartDate}
+        onChangeEndDate={setAnalyticsEndDate}
+      />
+
+      <SellerWalletModal
+        show={showSellerWalletModal && Boolean(profile?.role === "seller")}
+        summary={currentSellerWallet}
+        payoutRequests={
+          session?.user
+            ? payoutRequests.filter((p) => p.seller_id === session.user.id)
+            : []
+        }
+        submittingPayout={submittingPayout}
+        payoutMsg={payoutMsg}
+        onClose={() => setShowSellerWalletModal(false)}
+        onRequestPayout={handleSellerPayoutRequest}
+      />
+
+      <AdminWalletModal
+        show={showAdminWalletModal && Boolean(profile?.role === "admin")}
+        summary={adminWalletSummary}
+        payoutRequests={payoutRequests}
+        startDate={walletStartDate}
+        endDate={walletEndDate}
+        onClose={() => setShowAdminWalletModal(false)}
+        onChangeStartDate={setWalletStartDate}
+        onChangeEndDate={setWalletEndDate}
+        onUpdatePayoutStatus={handleAdminUpdatePayoutStatus}
       />
 
       <footer
         style={{
           maxWidth: "1060px",
-          margin: "34px auto 0",
-          padding: "20px 16px 0",
-          borderTop: `1.5px solid ${activeTheme.border}`,
+          margin: "36px auto 0",
+          padding: "20px 16px 8px",
+          borderTop: "1.5px solid #cbd5e1",
           display: "grid",
           gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
           gap: "18px",
           fontSize: "12.5px",
-          color: "#475569",
+          color: "#334155",
         }}
       >
         <div>
-          <strong style={{ color: activeTheme.primaryDark, fontSize: "14px" }}>
+          <div
+            style={{
+              fontWeight: "bold",
+              fontSize: "15px",
+              color: "#0f5278",
+              marginBottom: "6px",
+            }}
+          >
             CeylonMemo
-          </strong>
-          <p style={{ margin: "6px 0 0", lineHeight: "1.5" }}>
-            Connecting travelers with verified Sri Lankan artisans and curated
-            gift boxes delivered directly to hotels.
-          </p>
-        </div>
-
-        <div>
-          <strong style={{ color: activeTheme.primaryDark, fontSize: "13px" }}>
-            Contact &amp; Support
-          </strong>
-          <div style={{ marginTop: "6px", lineHeight: "1.6" }}>
-            <div>Email: {CONTACT_INFO.email}</div>
-            <div>WhatsApp: +{CONTACT_INFO.whatsapp}</div>
-            <div>Location: {CONTACT_INFO.location}</div>
+          </div>
+          <div style={{ lineHeight: "1.55" }}>
+            Connecting travelers across Sri Lanka with verified local artisans,
+            authentic keepsakes, and direct hotel delivery.
+          </div>
+          <div
+            style={{
+              marginTop: "8px",
+              fontSize: "11.5px",
+              color: "#0369a1",
+              fontWeight: "bold",
+            }}
+          >
+            {OFF_PLATFORM_NOTICE.title}: {OFF_PLATFORM_NOTICE.body}
           </div>
         </div>
 
         <div>
-          <strong style={{ color: activeTheme.primaryDark, fontSize: "13px" }}>
-            Follow Us
-          </strong>
           <div
             style={{
-              marginTop: "8px",
-              display: "flex",
-              gap: "8px",
-              flexWrap: "wrap",
+              fontWeight: "bold",
+              fontSize: "13.5px",
+              color: "#0f5278",
+              marginBottom: "6px",
             }}
           >
+            Contact &amp; Support
+          </div>
+          <div>Email: {CONTACT_INFO.email}</div>
+          <div>WhatsApp / Phone: {CONTACT_INFO.phone}</div>
+          <div>Office: {CONTACT_INFO.address}</div>
+          <div style={{ marginTop: "6px" }}>
+            <button
+              type="button"
+              onClick={() => openAuth("login", "admin")}
+              style={{
+                background: "none",
+                border: "none",
+                padding: 0,
+                color: "#0284c7",
+                fontWeight: "bold",
+                fontSize: "11.5px",
+                textDecoration: "underline",
+                cursor: "pointer",
+              }}
+            >
+              Admin Portal Sign In
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <div
+            style={{
+              fontWeight: "bold",
+              fontSize: "13.5px",
+              color: "#0f5278",
+              marginBottom: "6px",
+            }}
+          >
+            Follow CeylonMemo
+          </div>
+          <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
             <a
-              href={`[https://wa.me/$](https://wa.me/$){CONTACT_INFO.whatsapp}`}
+              href={CONTACT_INFO.socials.instagram}
               target="_blank"
-              rel="noopener noreferrer"
+              rel="noreferrer"
               style={socialBtnStyle}
             >
-              WhatsApp
+              Instagram
             </a>
             <a
-              href={`mailto:${CONTACT_INFO.email}`}
+              href={CONTACT_INFO.socials.facebook}
+              target="_blank"
+              rel="noreferrer"
               style={socialBtnStyle}
             >
-              Email Support
+              Facebook
+            </a>
+            <a
+              href={CONTACT_INFO.socials.tiktok}
+              target="_blank"
+              rel="noreferrer"
+              style={socialBtnStyle}
+            >
+              TikTok
+            </a>
+            <a
+              href={CONTACT_INFO.socials.youtube}
+              target="_blank"
+              rel="noreferrer"
+              style={socialBtnStyle}
+            >
+              YouTube
             </a>
           </div>
         </div>
