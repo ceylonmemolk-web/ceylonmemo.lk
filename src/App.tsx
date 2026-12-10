@@ -37,15 +37,10 @@ import {
   getWeekStartKey,
   readLocalMemories,
   readLocalPromos,
-  readLocalRequests,
-  readLocalReviews,
   readLocalSellerTiers,
   renderStarsString,
   toIsoDateInput,
   writeLocalMemories,
-  writeLocalPromos,
-  writeLocalReviews,
-  writeLocalSellerTiers,
 } from "./helpers";
 import {
   loadSubscriptionRequestsFromDb,
@@ -92,7 +87,6 @@ export default function App() {
     SubscriptionRequest[]
   >([]);
 
-  // Keepsake Memories / Guest Testimonials (Latest 10 in 2-col grid)
   const [memories, setMemories] = useState<KeepsakeMemory[]>(() =>
     readLocalMemories()
   );
@@ -102,12 +96,9 @@ export default function App() {
   const [memNote, setMemNote] = useState("");
   const [memMsg, setMemMsg] = useState("");
 
-  // Landing Page Category Selection
   const [landingSelectedCategory, setLandingSelectedCategory] = useState<
     string | null
   >(null);
-
-  // Buyer Page Category Selection
   const [buyerSelectedCategory, setBuyerSelectedCategory] = useState<
     string | null
   >(null);
@@ -115,7 +106,6 @@ export default function App() {
   const [dataNotice, setDataNotice] = useState<string>("");
   const containerRef = useRef<HTMLDivElement | null>(null);
 
-  // Shopping Cart & Cart Pop-up Modal States
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
   const [showCartModal, setShowCartModal] = useState(false);
   const [cartTouristName, setCartTouristName] = useState("");
@@ -132,7 +122,6 @@ export default function App() {
   const [cartCheckoutMsg, setCartCheckoutMsg] = useState("");
   const [placingCartOrders, setPlacingCartOrders] = useState(false);
 
-  // Analytics Modal States (Seller & Admin - 10-year range, Daily/Weekly/Monthly, Bar/Line/Pie)
   const [showAnalyticsModal, setShowAnalyticsModal] = useState(false);
   const [analyticsCadence, setAnalyticsCadence] = useState<
     "daily" | "weekly" | "monthly"
@@ -152,11 +141,9 @@ export default function App() {
     toIsoDateInput(new Date())
   );
 
-  // Product Detail Pop-up Modal
   const [detailModalItem, setDetailModalItem] = useState<Souvenir | null>(null);
   const [slideIndex, setSlideIndex] = useState<number>(0);
 
-  // Buyer Review Submission States
   const [reviewingOrder, setReviewingOrder] = useState<Order | null>(null);
   const [reviewRating, setReviewRating] = useState<number>(5);
   const [reviewComment, setReviewComment] = useState<string>("");
@@ -167,7 +154,6 @@ export default function App() {
   const [submittingReview, setSubmittingReview] = useState<boolean>(false);
   const [reviewStatusMsg, setReviewStatusMsg] = useState<string>("");
 
-  // Seller Subscription & Payment States
   const [billingCycle, setBillingCycle] = useState<"monthly" | "annual">(
     "monthly"
   );
@@ -188,11 +174,9 @@ export default function App() {
   const [paymentMsg, setPaymentMsg] = useState("");
   const [showChangePlanModal, setShowChangePlanModal] = useState(false);
 
-  // Admin Slip Preview Modal
   const [viewingSlipReq, setViewingSlipReq] =
     useState<SubscriptionRequest | null>(null);
 
-  // Profile Modal & Edit States
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [editFullName, setEditFullName] = useState("");
   const [editShopName, setEditShopName] = useState("");
@@ -203,27 +187,25 @@ export default function App() {
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileStatusMsg, setProfileStatusMsg] = useState("");
 
-  // Buyer Notifications
   const [showNotifications, setShowNotifications] = useState(false);
   const [readNotificationIds, setReadNotificationIds] = useState<
     Record<string, boolean>
   >({});
 
-  // Order-Linked Chat States
   const [showChatDrawer, setShowChatDrawer] = useState(false);
   const [selectedThreadKey, setSelectedThreadKey] = useState<string>("");
   const [chatDraft, setChatDraft] = useState<string>("");
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
 
-  // Auth & Profile States
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [profileLoading, setProfileLoading] = useState(false);
 
-  // Landing Page vs Auth Modal States
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [authTab, setAuthTab] = useState<"login" | "register">("login");
-  const [selectedRole, setSelectedRole] = useState<"buyer" | "seller">("buyer");
+  const [selectedRole, setSelectedRole] = useState<
+    "buyer" | "seller" | "admin"
+  >("buyer");
   const [isAdminLogin, setIsAdminLogin] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -236,7 +218,6 @@ export default function App() {
   const [authSuccess, setAuthSuccess] = useState("");
   const [authBusy, setAuthBusy] = useState(false);
 
-  // Seller Create Product Form States
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState(CATEGORIES[0]);
   const [giftBoxIncludedCats, setGiftBoxIncludedCats] = useState<string[]>([
@@ -258,7 +239,6 @@ export default function App() {
   const [uploading, setUploading] = useState(false);
   const [statusMsg, setStatusMsg] = useState("");
 
-  // Seller Edit Existing Product Modal States
   const [editingProduct, setEditingProduct] = useState<Souvenir | null>(null);
   const [editProdTitle, setEditProdTitle] = useState("");
   const [editProdCategory, setEditProdCategory] = useState(CATEGORIES[0]);
@@ -374,7 +354,6 @@ export default function App() {
     return result;
   }, [reviews]);
 
-  // Cart Actions
   const totalCartUnits = useMemo(
     () => cartItems.reduce((acc, c) => acc + c.quantity, 0),
     [cartItems]
@@ -503,7 +482,6 @@ export default function App() {
     }
   }
 
-  // Keepsake Memory / Guest Testimonial Submit (English)
   function handleAddKeepsakeMemory(e: React.FormEvent) {
     e.preventDefault();
     setMemMsg("");
@@ -531,7 +509,6 @@ export default function App() {
     setMemMsg("Thank you! Your Sri Lanka keepsake memory has been added.");
   }
 
-  // Analytics Computation (10 years range, Daily/Weekly/Monthly, Seller & Admin)
   const analyticsData = useMemo(() => {
     const now = new Date();
     const tenYearsAgo = new Date(
@@ -849,9 +826,9 @@ export default function App() {
 
   function openAuth(
     tab: "login" | "register",
-    roleChoice: "buyer" | "seller" = "buyer"
+    roleChoice: "buyer" | "seller" | "admin" = "buyer"
   ) {
-    setIsAdminLogin(false);
+    setIsAdminLogin(roleChoice === "admin");
     setAuthTab(tab);
     setSelectedRole(roleChoice);
     setAuthError("");
@@ -990,6 +967,7 @@ export default function App() {
     setSubscriptionRequests(result.requests);
     setSellerTiersMap(result.sellerTiersMap);
   }
+
   async function loadSouvenirs() {
     const dbItems = await fetchSouvenirs();
     if (dbItems) {
@@ -1149,7 +1127,7 @@ export default function App() {
         latestText: lastMsg
           ? `${lastMsg.sender_name}: ${lastMsg.text}`
           : "Order chat ready — coordinate hotel delivery safely on-platform.",
-        latestTime: lastMsg ? lastMsg.created_at : ord.created_at,
+        latestTime: lastMsg ? lastMsg.time : ord.created_at,
       });
     }
 
@@ -1178,22 +1156,20 @@ export default function App() {
     const trimmed = chatDraft.trim();
     if (!trimmed) return;
 
-    const activeThread = chatThreads.find(
-      (t) => t.threadKey === selectedThreadKey
-    );
+    const senderRole: "buyer" | "seller" =
+      profile.role === "seller" ? "seller" : "buyer";
+
     const newMsg: ChatMessage = {
       id: `msg_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       thread_key: selectedThreadKey,
-      order_id: activeThread?.orderId || "",
-      sender_id: session.user.id,
+      sender_role: senderRole,
       sender_name:
         profile.full_name ||
         profile.shop_name ||
         session.user.email ||
         "User",
-      sender_role: profile.role,
       text: trimmed,
-      created_at: new Date().toISOString(),
+      time: new Date().toISOString(),
     };
 
     persistChatMessages([...chatMessages, newMsg]);
@@ -1203,6 +1179,11 @@ export default function App() {
   const buyerNotifications = useMemo(() => {
     if (!session?.user || profile?.role !== "buyer") return [];
     const myOrders = orders.filter((o) => o.buyer_id === session.user.id);
+    const myDisplayName = (
+      profile.full_name ||
+      session.user.email ||
+      ""
+    ).toLowerCase();
     const list: {
       id: string;
       title: string;
@@ -1223,7 +1204,8 @@ export default function App() {
       }
       const orderChats = chatMessages.filter(
         (m) =>
-          m.thread_key === `order_${o.id}` && m.sender_id !== session.user.id
+          m.thread_key === `order_${o.id}` &&
+          m.sender_name.toLowerCase() !== myDisplayName
       );
       for (const cm of orderChats) {
         list.push({
@@ -1231,7 +1213,7 @@ export default function App() {
           title: `Message from ${cm.sender_name}`,
           detail: cm.text,
           status: "New Message",
-          time: cm.created_at,
+          time: cm.time,
         });
       }
     }
@@ -1366,6 +1348,8 @@ export default function App() {
           await loadSubscriptionRequests();
         }
       } else {
+        const regRole: "buyer" | "seller" =
+          selectedRole === "seller" ? "seller" : "buyer";
         const { data, error } = await supabase.auth.signUp({
           email: email.trim(),
           password,
@@ -1380,16 +1364,15 @@ export default function App() {
             {
               id: data.user.id,
               email: email.trim(),
-              role: selectedRole,
+              role: regRole,
               full_name: fullName.trim(),
-              shop_name: selectedRole === "seller" ? shopName.trim() : "",
+              shop_name: regRole === "seller" ? shopName.trim() : "",
               phone: phone.trim(),
               city: city.trim(),
               agreed_off_platform: true,
-              subscription_tier: selectedRole === "seller" ? "starter" : null,
-              subscription_billing: selectedRole === "seller" ? "monthly" : null,
-              subscription_status:
-                selectedRole === "seller" ? "pending_payment" : null,
+              subscription_tier: regRole === "seller" ? "silver" : null,
+              subscription_billing: regRole === "seller" ? "monthly" : null,
+              subscription_status: regRole === "seller" ? "pending" : "none",
             },
           ]);
 
@@ -1504,7 +1487,15 @@ export default function App() {
     if (ok) await loadOrders();
   }
 
-  const activeTheme = getRoleTheme(session ? profile?.role : null);
+  const activeTheme =
+    session && profile
+      ? getRoleTheme(
+          profile.role,
+          profile.subscription_tier,
+          profile.subscription_status
+        )
+      : ADMIN_THEME;
+
   const activeSellerPlan =
     profile?.role === "seller"
       ? getPlanById(profile.subscription_tier) ||
@@ -1625,10 +1616,9 @@ export default function App() {
     >
       <style>{ANIMATION_STYLES}</style>
 
-      {/* Top Navigation Bar */}
       <header
         style={{
-          background: activeTheme.headerGradient,
+          backgroundColor: activeTheme.primaryDark,
           color: "#ffffff",
           padding: "14px 20px",
           display: "flex",
@@ -1792,7 +1782,9 @@ export default function App() {
                     }}
                   >
                     {getInitials(
-                      profile?.full_name || profile?.shop_name || session.user.email
+                      profile?.full_name ||
+                        profile?.shop_name ||
+                        session.user.email
                     )}
                   </span>
                 )}
@@ -2051,7 +2043,6 @@ export default function App() {
           </div>
         )}
 
-        {/* LANDING PAGE (When signed out) */}
         {!session ? (
           <div>
             <section
@@ -2100,9 +2091,10 @@ export default function App() {
                   lineHeight: "1.6",
                 }}
               >
-                Browse verified Ceylon tea, spices, gems &amp; jewelry, masks,
-                batik, brassware, wood carvings, handloom, Ayurveda, and
-                custom-curated gift boxes made by trusted local sellers.
+                Browse verified Ceylon dry foods, preserved foods, textiles,
+                memory items, natural jewelry, spices, tea, traditional crafts,
+                photos &amp; paintings, Ayurveda, and custom-curated gift boxes
+                made by trusted local sellers.
               </p>
 
               <div
@@ -2167,7 +2159,6 @@ export default function App() {
               </div>
             </section>
 
-            {/* 10 Main Categories + Curated Gift Boxes */}
             <section style={{ marginBottom: "28px" }}>
               <div
                 style={{
@@ -2181,11 +2172,7 @@ export default function App() {
               >
                 <div>
                   <h3
-                    style={{
-                      margin: 0,
-                      fontSize: "19px",
-                      color: "#0f5278",
-                    }}
+                    style={{ margin: 0, fontSize: "19px", color: "#0f5278" }}
                   >
                     Explore Categories &amp; Curated Gift Boxes
                   </h3>
@@ -2271,7 +2258,15 @@ export default function App() {
                             marginBottom: "6px",
                           }}
                         >
-                          <span style={{ fontSize: "22px" }}>{cat.icon}</span>
+                          <span
+                            style={{
+                              fontSize: "11px",
+                              fontWeight: "bold",
+                              color: "#0284c7",
+                            }}
+                          >
+                            {isGiftBox ? "GIFT BOX" : "CATEGORY"}
+                          </span>
                           <span
                             style={{
                               fontSize: "11px",
@@ -2304,7 +2299,7 @@ export default function App() {
                             lineHeight: "1.4",
                           }}
                         >
-                          {cat.tagline}
+                          {cat.examples}
                         </div>
                       </div>
                       <div
@@ -2322,7 +2317,6 @@ export default function App() {
               </div>
             </section>
 
-            {/* Special Discounts & Offers Showcase */}
             {featuredOfferItems.length > 0 && (
               <section style={{ marginBottom: "28px" }}>
                 <h3
@@ -2435,7 +2429,6 @@ export default function App() {
               </section>
             )}
 
-            {/* Verified Catalog Preview */}
             <section style={{ marginBottom: "28px" }}>
               <div
                 style={{
@@ -2627,7 +2620,6 @@ export default function App() {
               )}
             </section>
 
-            {/* Keepsake Memories / Guest Testimonials (Latest 10 in 2-col grid) */}
             <section
               style={{
                 backgroundColor: "#ffffff",
@@ -2638,11 +2630,7 @@ export default function App() {
               }}
             >
               <h3
-                style={{
-                  margin: "0 0 4px",
-                  fontSize: "19px",
-                  color: "#0f5278",
-                }}
+                style={{ margin: "0 0 4px", fontSize: "19px", color: "#0f5278" }}
               >
                 Sri Lanka Keepsake Memories &amp; Traveler Notes
               </h3>
@@ -2820,7 +2808,6 @@ export default function App() {
           </div>
         ) : (
           <div>
-            {/* BUYER DASHBOARD */}
             {profile.role === "buyer" && (
               <div
                 style={{
@@ -2940,7 +2927,7 @@ export default function App() {
                           cursor: "pointer",
                         }}
                       >
-                        {c.icon} {c.name}
+                        {c.name}
                       </button>
                     );
                   })}
@@ -2960,7 +2947,6 @@ export default function App() {
               </div>
             )}
 
-            {/* SELLER DASHBOARD */}
             {profile.role === "seller" && (
               <div style={{ marginBottom: "24px" }}>
                 <div
@@ -3000,7 +2986,7 @@ export default function App() {
                     >
                       {activeSellerPlan
                         ? `${activeSellerPlan.badgeIcon} ${activeSellerPlan.name}`
-                        : "Starter Plan (Default)"}{" "}
+                        : "Silver Shop (Default)"}{" "}
                       •{" "}
                       <span
                         style={{
@@ -3142,7 +3128,7 @@ export default function App() {
                       >
                         {ALL_CATEGORIES.map((c) => (
                           <option key={c.name} value={c.name}>
-                            {c.icon} {c.name}
+                            {c.name}
                           </option>
                         ))}
                       </select>
@@ -3405,7 +3391,6 @@ export default function App() {
               </div>
             )}
 
-            {/* ADMIN SUBSCRIPTION REQUESTS PANEL */}
             {profile.role === "admin" && (
               <section
                 style={{
@@ -3587,7 +3572,6 @@ export default function App() {
               </section>
             )}
 
-            {/* SOUVENIRS & GIFT BOXES CATALOG */}
             <section style={{ marginBottom: "28px" }}>
               <h2
                 style={{
@@ -3842,7 +3826,6 @@ export default function App() {
               )}
             </section>
 
-            {/* ORDERS SECTION */}
             <section>
               <h2
                 style={{
@@ -4023,7 +4006,6 @@ export default function App() {
         )}
       </main>
 
-      {/* AUTH MODAL */}
       {showAuthModal && !session && (
         <div
           onClick={() => setShowAuthModal(false)}
@@ -4373,7 +4355,6 @@ export default function App() {
         </div>
       )}
 
-      {/* PROFILE EDIT MODAL */}
       {showProfileModal && session && profile && (
         <div
           onClick={() => setShowProfileModal(false)}
@@ -4508,7 +4489,6 @@ export default function App() {
         </div>
       )}
 
-      {/* ORDER CHAT DRAWER MODAL */}
       {showChatDrawer && session && profile && (
         <div
           onClick={() => setShowChatDrawer(false)}
@@ -4666,7 +4646,6 @@ export default function App() {
         </div>
       )}
 
-      {/* SUBSCRIPTION & COMMERCE MODALS */}
       <PlanPaymentModal
         checkoutPlan={checkoutPlan}
         profile={profile}
@@ -4812,7 +4791,6 @@ export default function App() {
         onSubmit={handleSubmitProductReview}
       />
 
-      {/* FOOTER */}
       <footer
         style={{
           maxWidth: "1060px",
@@ -4860,28 +4838,18 @@ export default function App() {
             }}
           >
             <a
-              href={CONTACT_INFO.instagramUrl}
+              href={`[https://wa.me/$](https://wa.me/$){CONTACT_INFO.whatsapp}`}
               target="_blank"
               rel="noopener noreferrer"
               style={socialBtnStyle}
             >
-              Instagram
+              WhatsApp
             </a>
             <a
-              href={CONTACT_INFO.facebookUrl}
-              target="_blank"
-              rel="noopener noreferrer"
+              href={`mailto:${CONTACT_INFO.email}`}
               style={socialBtnStyle}
             >
-              Facebook
-            </a>
-            <a
-              href={CONTACT_INFO.tiktokUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              style={socialBtnStyle}
-            >
-              TikTok
+              Email Support
             </a>
           </div>
         </div>
