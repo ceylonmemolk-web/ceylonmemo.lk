@@ -81,7 +81,6 @@ import {
   WriteReviewModal,
 } from "./CommerceModals";
 import { AdminWalletModal, SellerWalletModal } from "./WalletModals";
-ස්
 export default function App() {
   const [souvenirs, setSouvenirs] = useState<Souvenir[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
