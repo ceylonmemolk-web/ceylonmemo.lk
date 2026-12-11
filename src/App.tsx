@@ -4344,7 +4344,717 @@ export default function App() {
           </div>
         )}
       </main>
+      
 
+      {showAuthModal && !session && (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            backgroundColor: "rgba(15, 23, 42, 0.55)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: "16px",
+            zIndex: 80,
+          }}
+        >
+          <div
+            className="cm-modal-pop"
+            style={{
+              width: "100%",
+              maxWidth: "440px",
+              backgroundColor: "#ffffff",
+              borderRadius: "14px",
+              padding: "22px",
+              boxShadow: "0 20px 44px rgba(15, 23, 42, 0.3)",
+              maxHeight: "90vh",
+              overflowY: "auto",
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                marginBottom: "14px",
+              }}
+            >
+              <h3 style={{ margin: 0, fontSize: "19px", color: "#0f5278" }}>
+                {isAdminLogin
+                  ? "CeylonMemo Admin Sign In"
+                  : authTab === "login"
+                  ? "Sign In to CeylonMemo"
+                  : "Create Your CeylonMemo Account"}
+              </h3>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowAuthModal(false);
+                  setIsAdminLogin(false);
+                }}
+                style={{
+                  background: "none",
+                  border: "none",
+                  fontSize: "18px",
+                  fontWeight: "bold",
+                  color: "#64748b",
+                  cursor: "pointer",
+                }}
+              >
+                ✕
+              </button>
+            </div>
+
+            {!isAdminLogin && (
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "1fr 1fr",
+                  gap: "8px",
+                  marginBottom: "14px",
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthTab("login");
+                    setAuthError("");
+                    setAuthSuccess("");
+                  }}
+                  style={{
+                    padding: "9px",
+                    borderRadius: "8px",
+                    border:
+                      authTab === "login"
+                        ? "2px solid #0284c7"
+                        : "1px solid #cbd5e1",
+                    backgroundColor:
+                      authTab === "login" ? "#e0f2fe" : "#f8fafc",
+                    color: "#0f5278",
+                    fontWeight: "bold",
+                    cursor: "pointer",
+                  }}
+                >
+                  Sign In
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthTab("register");
+                    setAuthError("");
+                    setAuthSuccess("");
+                  }}
+                  style={{
+                    padding: "9px",
+                    borderRadius: "8px",
+                    border:
+                      authTab === "register"
+                        ? "2px solid #0284c7"
+                        : "1px solid #cbd5e1",
+                    backgroundColor:
+                      authTab === "register" ? "#e0f2fe" : "#f8fafc",
+                    color: "#0f5278",
+                    fontWeight: "bold",
+                    cursor: "pointer",
+                  }}
+                >
+                  Register
+                </button>
+              </div>
+            )}
+
+            {authTab === "register" && !isAdminLogin && (
+              <div style={{ marginBottom: "12px" }}>
+                <div
+                  style={{
+                    fontSize: "12px",
+                    fontWeight: "bold",
+                    color: "#334155",
+                    marginBottom: "6px",
+                  }}
+                >
+                  Select Account Role:
+                </div>
+                <div style={{ display: "flex", gap: "8px" }}>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedRole("buyer")}
+                    style={{
+                      flex: 1,
+                      padding: "8px",
+                      borderRadius: "8px",
+                      border:
+                        selectedRole === "buyer"
+                          ? "2px solid #16a34a"
+                          : "1px solid #cbd5e1",
+                      backgroundColor:
+                        selectedRole === "buyer" ? "#dcfce7" : "#ffffff",
+                      color: "#14532d",
+                      fontWeight: "bold",
+                      fontSize: "12.5px",
+                      cursor: "pointer",
+                    }}
+                  >
+                    Tourist / Buyer
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedRole("seller")}
+                    style={{
+                      flex: 1,
+                      padding: "8px",
+                      borderRadius: "8px",
+                      border:
+                        selectedRole === "seller"
+                          ? "2px solid #0284c7"
+                          : "1px solid #cbd5e1",
+                      backgroundColor:
+                        selectedRole === "seller" ? "#e0f2fe" : "#ffffff",
+                      color: "#0f5278",
+                      fontWeight: "bold",
+                      fontSize: "12.5px",
+                      cursor: "pointer",
+                    }}
+                  >
+                    Seller / Artisan
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <form
+              onSubmit={handleAuthSubmit}
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                gap: "10px",
+              }}
+            >
+              {authTab === "register" && !isAdminLogin && (
+                <>
+                  <input
+                    type="text"
+                    placeholder="Full Name *"
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    style={inputStyle}
+                  />
+                  {selectedRole === "seller" && (
+                    <input
+                      type="text"
+                      placeholder="Artisan / Shop Name *"
+                      value={shopName}
+                      onChange={(e) => setShopName(e.target.value)}
+                      style={inputStyle}
+                    />
+                  )}
+                  <input
+                    type="text"
+                    placeholder="Phone / WhatsApp Number"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    style={inputStyle}
+                  />
+                  <input
+                    type="text"
+                    placeholder="City / Hotel Area (e.g. Galle, Kandy, Colombo)"
+                    value={city}
+                    onChange={(e) => setCity(e.target.value)}
+                    style={inputStyle}
+                  />
+                </>
+              )}
+
+              <input
+                type="email"
+                placeholder="Email Address *"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                style={inputStyle}
+              />
+              <input
+                type="password"
+                placeholder="Password *"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                style={inputStyle}
+              />
+
+              {authTab === "register" && !isAdminLogin && (
+                <>
+                  <div
+                    style={{
+                      backgroundColor: "#f0f9ff",
+                      border: "1px solid #bae6fd",
+                      borderRadius: "8px",
+                      padding: "9px 11px",
+                      fontSize: "11.5px",
+                      color: "#0369a1",
+                      lineHeight: "1.45",
+                    }}
+                  >
+                    {OFF_PLATFORM_NOTICE}
+                  </div>
+                  <label
+                    style={{
+                      display: "flex",
+                      alignItems: "flex-start",
+                      gap: "8px",
+                      fontSize: "12px",
+                      color: "#334155",
+                      lineHeight: "1.4",
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={agreedOffPlatform}
+                      onChange={(e) => setAgreedOffPlatform(e.target.checked)}
+                      style={{ marginTop: "2px" }}
+                    />
+                    <span>
+                      I agree to keep all chats and orders strictly inside
+                      CeylonMemo.
+                    </span>
+                  </label>
+                </>
+              )}
+
+              {authError && (
+                <div
+                  style={{
+                    backgroundColor: "#fee2e2",
+                    color: "#991b1b",
+                    padding: "8px 10px",
+                    borderRadius: "8px",
+                    fontSize: "12.5px",
+                    fontWeight: "bold",
+                  }}
+                >
+                  {authError}
+                </div>
+              )}
+
+              {authSuccess && (
+                <div
+                  style={{
+                    backgroundColor: "#dcfce7",
+                    color: "#166534",
+                    padding: "8px 10px",
+                    borderRadius: "8px",
+                    fontSize: "12.5px",
+                    fontWeight: "bold",
+                  }}
+                >
+                  {authSuccess}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                className="cm-btn"
+                disabled={authBusy}
+                style={{
+                  backgroundColor: "#0284c7",
+                  color: "#ffffff",
+                  border: "none",
+                  borderRadius: "9px",
+                  padding: "11px",
+                  fontWeight: "bold",
+                  fontSize: "14px",
+                  cursor: "pointer",
+                  marginTop: "2px",
+                }}
+              >
+                {authBusy
+                  ? "Please wait..."
+                  : authTab === "login" || isAdminLogin
+                  ? "Sign In"
+                  : "Create Account"}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {showProfileModal && session && profile && (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            backgroundColor: "rgba(15, 23, 42, 0.55)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: "16px",
+            zIndex: 85,
+          }}
+        >
+          <div
+            className="cm-modal-pop"
+            style={{
+              width: "100%",
+              maxWidth: "460px",
+              backgroundColor: "#ffffff",
+              borderRadius: "14px",
+              padding: "22px",
+              boxShadow: "0 20px 44px rgba(15, 23, 42, 0.3)",
+              maxHeight: "90vh",
+              overflowY: "auto",
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                marginBottom: "14px",
+              }}
+            >
+              <h3
+                style={{
+                  margin: 0,
+                  fontSize: "18px",
+                  color: activeTheme.primaryDark,
+                }}
+              >
+                Edit Profile ({profile.role.toUpperCase()})
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowProfileModal(false)}
+                style={{
+                  background: "none",
+                  border: "none",
+                  fontSize: "18px",
+                  fontWeight: "bold",
+                  color: "#64748b",
+                  cursor: "pointer",
+                }}
+              >
+                ✕
+              </button>
+            </div>
+
+            <form
+              onSubmit={handleSaveProfile}
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                gap: "10px",
+              }}
+            >
+              <label style={{ fontSize: "12.5px", fontWeight: "bold" }}>
+                Full Name *
+                <input
+                  type="text"
+                  value={editFullName}
+                  onChange={(e) => setEditFullName(e.target.value)}
+                  style={{ ...inputStyle, marginTop: "4px" }}
+                />
+              </label>
+
+              {profile.role === "seller" && (
+                <label style={{ fontSize: "12.5px", fontWeight: "bold" }}>
+                  Shop / Artisan Name
+                  <input
+                    type="text"
+                    value={editShopName}
+                    onChange={(e) => setEditShopName(e.target.value)}
+                    style={{ ...inputStyle, marginTop: "4px" }}
+                  />
+                </label>
+              )}
+
+              <label style={{ fontSize: "12.5px", fontWeight: "bold" }}>
+                Phone / WhatsApp
+                <input
+                  type="text"
+                  value={editPhone}
+                  onChange={(e) => setEditPhone(e.target.value)}
+                  style={{ ...inputStyle, marginTop: "4px" }}
+                />
+              </label>
+
+              <label style={{ fontSize: "12.5px", fontWeight: "bold" }}>
+                City / Area
+                <input
+                  type="text"
+                  value={editCity}
+                  onChange={(e) => setEditCity(e.target.value)}
+                  style={{ ...inputStyle, marginTop: "4px" }}
+                />
+              </label>
+
+              <label style={{ fontSize: "12.5px", fontWeight: "bold" }}>
+                Avatar Image Upload
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => setAvatarFile(e.target.files?.[0] || null)}
+                  style={{
+                    display: "block",
+                    marginTop: "4px",
+                    fontSize: "12px",
+                  }}
+                />
+              </label>
+
+              {profileStatusMsg && (
+                <p
+                  style={{
+                    margin: 0,
+                    fontSize: "12.5px",
+                    fontWeight: "bold",
+                    color: "#0369a1",
+                  }}
+                >
+                  {profileStatusMsg}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                className="cm-btn"
+                disabled={savingProfile}
+                style={{
+                  backgroundColor: activeTheme.primaryDark,
+                  color: "#ffffff",
+                  border: "none",
+                  borderRadius: "9px",
+                  padding: "11px",
+                  fontWeight: "bold",
+                  fontSize: "14px",
+                  cursor: "pointer",
+                  marginTop: "4px",
+                }}
+              >
+                {savingProfile ? "Saving..." : "Save Profile"}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {showChatDrawer && session && profile && (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            backgroundColor: "rgba(15, 23, 42, 0.55)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: "16px",
+            zIndex: 82,
+          }}
+        >
+          <div
+            className="cm-modal-pop"
+            style={{
+              width: "100%",
+              maxWidth: "680px",
+              backgroundColor: "#ffffff",
+              borderRadius: "14px",
+              padding: "20px",
+              boxShadow: "0 20px 44px rgba(15, 23, 42, 0.3)",
+              maxHeight: "88vh",
+              display: "flex",
+              flexDirection: "column",
+              gap: "12px",
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+              }}
+            >
+              <div>
+                <h3
+                  style={{
+                    margin: 0,
+                    fontSize: "18px",
+                    color: activeTheme.primaryDark,
+                  }}
+                >
+                  On-Platform Order Delivery Chat
+                </h3>
+                <div style={{ fontSize: "11.5px", color: "#0369a1" }}>
+                  {OFF_PLATFORM_NOTICE}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowChatDrawer(false)}
+                style={{
+                  background: "none",
+                  border: "none",
+                  fontSize: "18px",
+                  fontWeight: "bold",
+                  color: "#64748b",
+                  cursor: "pointer",
+                }}
+              >
+                ✕
+              </button>
+            </div>
+
+            {chatThreads.length === 0 ? (
+              <div
+                style={{
+                  padding: "24px",
+                  textAlign: "center",
+                  backgroundColor: "#f8fafc",
+                  borderRadius: "10px",
+                  fontSize: "13px",
+                  color: "#475569",
+                }}
+              >
+                No order conversation threads available yet.
+              </div>
+            ) : (
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+                  gap: "12px",
+                  flex: 1,
+                  minHeight: "260px",
+                  overflowY: "auto",
+                }}
+              >
+                <div
+                  style={{
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "6px",
+                    borderRight: "1px solid #e2e8f0",
+                    paddingRight: "8px",
+                  }}
+                >
+                  {chatThreads.map((th) => {
+                    const active = selectedThreadKey === th.threadKey;
+                    return (
+                      <button
+                        key={th.threadKey}
+                        type="button"
+                        onClick={() => setSelectedThreadKey(th.threadKey)}
+                        style={{
+                          textAlign: "left",
+                          padding: "9px 10px",
+                          borderRadius: "8px",
+                          border: active
+                            ? `2px solid ${activeTheme.primaryDark}`
+                            : "1px solid #cbd5e1",
+                          backgroundColor: active ? "#f0f9ff" : "#ffffff",
+                          cursor: "pointer",
+                        }}
+                      >
+                        <div
+                          style={{
+                            fontWeight: "bold",
+                            fontSize: "12.5px",
+                            color: activeTheme.primaryDark,
+                          }}
+                        >
+                          {th.title}
+                        </div>
+                        <div style={{ fontSize: "11px", color: "#475569" }}>
+                          {th.subtitle}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div
+                  style={{
+                    display: "flex",
+                    flexDirection: "column",
+                    justifyContent: "space-between",
+                    gap: "10px",
+                  }}
+                >
+                  <div
+                    style={{
+                      flex: 1,
+                      backgroundColor: "#f8fafc",
+                      border: "1px solid #e2e8f0",
+                      borderRadius: "10px",
+                      padding: "10px",
+                      maxHeight: "220px",
+                      overflowY: "auto",
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: "8px",
+                    }}
+                  >
+                    {activeThreadMessages.length === 0 ? (
+                      <div style={{ fontSize: "12px", color: "#64748b" }}>
+                        Send a message to coordinate hotel delivery details.
+                      </div>
+                    ) : (
+                      activeThreadMessages.map((m) => (
+                        <div
+                          key={m.id}
+                          style={{
+                            backgroundColor: "#ffffff",
+                            border: "1px solid #cbd5e1",
+                            borderRadius: "8px",
+                            padding: "7px 10px",
+                            fontSize: "12px",
+                          }}
+                        >
+                          <div
+                            style={{
+                              fontWeight: "bold",
+                              color: "#0f5278",
+                              fontSize: "11px",
+                            }}
+                          >
+                            {m.sender_name} ({m.sender_role})
+                          </div>
+                          <div style={{ marginTop: "2px" }}>{m.text}</div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+
+                  <form
+                    onSubmit={handleSendOrderChat}
+                    style={{ display: "flex", gap: "8px" }}
+                  >
+                    <input
+                      type="text"
+                      placeholder="Type delivery message..."
+                      value={chatDraft}
+                      onChange={(e) => setChatDraft(e.target.value)}
+                      style={{ ...inputStyle, flex: 1 }}
+                    />
+                    <button
+                      type="submit"
+                      style={{
+                        backgroundColor: activeTheme.primaryDark,
+                        color: "#ffffff",
+                        border: "none",
+                        borderRadius: "8px",
+                        padding: "0 14px",
+                        fontWeight: "bold",
+                        fontSize: "12.5px",
+                        cursor: "pointer",
+                      }}
+                    >
+                      Send
+                    </button>
+                  </form>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {showAuthModal && !session && (
         <div
